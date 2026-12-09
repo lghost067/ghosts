@@ -3,16 +3,28 @@
 A minimalist semester planner, deadline tracker and **80% attendance skip calculator** for uni students.
 Everything runs in your browser: no account, no server, data saved in `localStorage`.
 
+**Live:** https://lghost067.github.io/ghosts/schoolmate/
+
 ## Run it
 
 ```bash
-cd schoolmate
+cd schoolmate-src
 npm install
 npm run dev        # http://localhost:3000
 ```
 
-`npm run build` exports a fully static site to `out/`. You can host it anywhere, for example
-`NEXT_PUBLIC_BASE_PATH=/ghosts/schoolmate npm run build` for a GitHub Pages sub-folder.
+## Deploy to GitHub Pages
+
+The repo's Pages site serves GhostCut from the root. Schoolmate's built files live in `../schoolmate/`
+(this folder, `schoolmate-src/`, is the source). After changing the app:
+
+```bash
+cd schoolmate-src
+npm run pages      # builds with base path /ghosts/schoolmate and copies it to ../schoolmate
+cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" && git push
+```
+
+`.nojekyll` at the repo root matters: without it GitHub Pages hides Next.js's `_next/` folder.
 
 ## What's inside
 

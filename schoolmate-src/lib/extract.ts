@@ -67,7 +67,7 @@ const isHeaderCell = (t: string) => (findDay(t) !== null && t.length <= 12) || (
 
 export async function extractPdf(file: File): Promise<Extracted> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `${BASE_PATH}/pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = `${BASE_PATH}/pdf.worker.min.js`;
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const doc = await task.promise;
 
