@@ -117,8 +117,10 @@ export function Modal({
   children,
   footer,
   wide,
+  hideClose,
 }: {
   open: boolean;
+  hideClose?: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
@@ -149,9 +151,11 @@ export function Modal({
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <h3 className="text-[15px] font-semibold">{title}</h3>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </Button>
+          {!hideClose && (
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+              <X size={16} />
+            </Button>
+          )}
         </div>
         <div className="scrollbar-thin overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}

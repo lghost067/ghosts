@@ -3,6 +3,7 @@
 import { addDays, differenceInCalendarDays, format, isAfter, isBefore, parseISO } from "date-fns";
 import { ArrowRight, CalendarClock, Check, Coffee, Flame, MapPin, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
+import { BackupBanner } from "@/components/account";
 import { BudgetRow, SkipBadge } from "@/components/attendance";
 import { EventRow } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
@@ -41,6 +42,7 @@ export default function TodayPage() {
   return (
     <>
       {data.isSample && <SampleBanner />}
+      <BackupBanner />
       <PageHeader
         title={`${greeting(now)} 👋`}
         subtitle={

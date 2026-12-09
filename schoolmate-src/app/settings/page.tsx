@@ -3,7 +3,11 @@
 import { format } from "date-fns";
 import { Download, FlaskConical, Moon, RotateCcw, Sun, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import Link from "next/link";
+import { Avatar, SyncIcon, syncLabel } from "@/components/account";
 import { PageHeader } from "@/components/PageHeader";
+import { useAccount } from "@/lib/account";
+import { useNow } from "@/lib/hooks";
 import { Button, Card, Input, SectionTitle, Segmented } from "@/components/ui";
 import { maxSkipsFor } from "@/lib/attendance";
 import { clearAll, normalize, resetToSample, setData, update, useData } from "@/lib/store";
@@ -41,6 +45,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Everything is stored in this browser. No account, no server." />
+      <AccountCard />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card className="space-y-5 p-5">
           <SectionTitle>Attendance rules</SectionTitle>
@@ -161,5 +166,35 @@ export default function SettingsPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+function AccountCard() {
+  const a = useAccount();
+  const now = useNow(15_000);
+  if (!a.configured) return null;
+  return (
+    <Link href="/account" className="mb-5 flex items-center gap-3 rounded-xl border border-line bg-surface p-4 transition hover:border-line-strong">
+      {a.user ? (
+        <Avatar user={a.user} size={36} />
+      ) : (
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/12 text-accent">
+          <SyncIcon a={a} size={16} />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{a.user ? a.user.name || a.user.email : "Sign in to back up your data"}</span>
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          {a.user ? (
+            <>
+              <SyncIcon a={a} size={12} /> {syncLabel(a, now)}
+            </>
+          ) : (
+            "Right now everything lives only in this browser"
+          )}
+        </span>
+      </span>
+      <span className="text-sm text-muted">→</span>
+    </Link>
   );
 }

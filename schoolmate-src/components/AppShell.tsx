@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { AccountBoot, AccountChip, Avatar, SyncIcon } from "./account";
 import { EventEditorProvider, useEventEditor } from "./EventEditor";
+import { useAccount } from "@/lib/account";
 import { Button } from "./ui";
 
 const NAV = [
@@ -37,12 +39,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-28 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
+          <MobileTopBar />
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-3 pb-28 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
             {data ? children : <Skeleton />}
           </main>
         </div>
         <BottomNav />
         <QuickAddFab />
+        {data && <AccountBoot />}
       </div>
     </EventEditorProvider>
   );
@@ -81,8 +85,35 @@ function Sidebar() {
           </Link>
         ))}
       </nav>
-      <p className="mt-auto px-2 text-[11px] leading-relaxed text-faint">Saved on this device only. Back up from Settings.</p>
+      <div className="mt-auto">
+        <AccountChip />
+      </div>
     </aside>
+  );
+}
+
+/** Phones: logo + account button (the bottom bar is full). */
+function MobileTopBar() {
+  const a = useAccount();
+  return (
+    <div className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+      <Link href="/" className="flex items-center gap-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/15 text-accent">
+          <GraduationCap size={16} />
+        </span>
+        <span className="text-[15px] font-semibold tracking-tight">Schoolmate</span>
+      </Link>
+      {a.configured && (
+        <Link href="/account" aria-label="Account" className="flex items-center gap-1.5 rounded-full border border-line py-1 pr-1 pl-2.5 text-xs text-muted">
+          <SyncIcon a={a} size={12} />
+          {a.user ? (
+            <Avatar user={a.user} size={24} />
+          ) : (
+            <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-fg">Sign in</span>
+          )}
+        </Link>
+      )}
+    </div>
   );
 }
 

@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "date-fns": "^4.4.0",
+    "firebase": "^13.4.0",
     "geist": "^1.9.2",
     "lucide-react": "^1.89.0",
     "mammoth": "^1.13.1",

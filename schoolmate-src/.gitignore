@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# Firebase web config is public by design (it ships to every browser), so the production values are committed.
+!.env.production
 
 # vercel
 .vercel
@@ -40,3 +42,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 public/pdf.worker.min.js
+
+# Firebase emulator logs
+*-debug.log

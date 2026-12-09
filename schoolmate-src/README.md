@@ -13,6 +13,36 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
+## Accounts & cloud sync (Firebase)
+
+Signed out, everything stays in the browser like before. Signed in, every change also saves to
+your account in Firestore and syncs live to your other devices. It still works offline and catches up later.
+
+- **Sign-in:** Google, or email + password (with password reset).
+- **Privacy:** each account can only read and write its own document, `users/{uid}`, enforced by [`firebase/firestore.rules`](firebase/firestore.rules).
+- **Conflicts:** if this device and your account both changed, you're asked which one to keep. Nothing is overwritten silently.
+- **Signing out:** you can keep a copy on the device, or remove it (for shared/lab computers). You can also delete your account entirely.
+
+### One-time Firebase setup (~5 minutes, free Spark plan)
+
+1. Go to <https://console.firebase.google.com> → **Add project** (Google Analytics: off is fine).
+2. **Build → Authentication → Get started**, then enable **Google** and **Email/Password**.
+3. **Authentication → Settings → Authorized domains → Add domain:** `lghost067.github.io`.
+4. **Build → Firestore Database → Create database** (production mode, any nearby location).
+   Then open the **Rules** tab, paste the contents of `firebase/firestore.rules`, and click **Publish**.
+5. **Project settings (⚙️) → Your apps → Web (`</>`)**, register an app, and copy `apiKey`, `authDomain`, `projectId`
+   and `appId` into `.env.production`.
+6. Run `npm run pages`, then commit and push.
+
+The web config values are public by design (every visitor's browser receives them). The security rules are what protect the data.
+
+### Testing locally with the Firebase emulators
+
+```bash
+npx firebase-tools emulators:start --project demo-schoolmate --only auth,firestore   # needs Java
+NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
+```
+
 ## Deploy to GitHub Pages
 
 The repo's Pages site serves GhostCut from the root. Schoolmate's built files live in `../schoolmate/`

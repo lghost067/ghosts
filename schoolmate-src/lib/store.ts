@@ -95,14 +95,23 @@ export function getData(): AppData {
   return getSnapshot();
 }
 
-export function setData(next: AppData | ((d: AppData) => AppData)) {
+const localChangeListeners = new Set<(d: AppData) => void>();
+
+/** Called after every change made on this device (not changes pulled from the cloud). Used by cloud sync. */
+export function onLocalChange(fn: (d: AppData) => void) {
+  localChangeListeners.add(fn);
+  return () => localChangeListeners.delete(fn);
+}
+
+export function setData(next: AppData | ((d: AppData) => AppData), opts: { source?: "local" | "remote" } = {}) {
   const current = getSnapshot();
   state = typeof next === "function" ? next(current) : next;
   persist(state);
   emit();
+  if (opts.source !== "remote") localChangeListeners.forEach((fn) => fn(state!));
 }
 
-/** Mutate helper: any change made by the user means it's no longer pure sample data only if they reset. */
+/** Shallow-merge a change into the data. */
 export function update(fn: (d: AppData) => Partial<AppData>) {
   setData((d) => ({ ...d, ...fn(d) }));
 }
@@ -113,6 +122,11 @@ export function resetToSample() {
 
 export function clearAll() {
   setData(emptyData(getSnapshot().settings));
+}
+
+/** Wipe this device's copy entirely (used when signing out of a shared device). */
+export function wipeDevice() {
+  setData(emptyData(getSnapshot().settings), { source: "remote" });
 }
 
 export const STORAGE_KEY = KEY;
