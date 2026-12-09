@@ -1,0 +1,118 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { AppData } from "./types";
+import { DEFAULT_SETTINGS, emptyData, sampleData } from "./sample";
+
+const KEY = "schoolmate:v1";
+
+let state: AppData | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+/** Fill in anything missing so older or hand-edited backups still load. */
+export function normalize(raw: unknown): AppData {
+  if (!raw || typeof raw !== "object") throw new Error("Not a Schoolmate backup");
+  const r = raw as Partial<AppData>;
+  const arr = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
+  if (!("units" in r) && !("semester" in r)) throw new Error("Not a Schoolmate backup");
+  return {
+    version: 1,
+    isSample: !!r.isSample,
+    semester: r.semester ?? null,
+    units: arr(r.units).map((u) => ({ ...u, classesPerWeek: Number(u.classesPerWeek) || 1 })),
+    timetable: arr(r.timetable),
+    absences: arr(r.absences),
+    events: arr(r.events).map((e) => ({
+      ...e,
+      venue: e.venue ?? "",
+      notes: e.notes ?? "",
+      time: e.time ?? "",
+      priority: e.priority ?? "medium",
+      status: e.status ?? "todo",
+    })),
+    settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
+  };
+}
+
+function load(): AppData {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return normalize(JSON.parse(raw));
+  } catch {
+    /* corrupted storage: fall through to sample data */
+  }
+  const fresh = sampleData();
+  persist(fresh);
+  return fresh;
+}
+
+function persist(data: AppData) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  } catch {
+    /* storage full or blocked (private mode) — keep working in memory */
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY && e.newValue) {
+      try {
+        state = normalize(JSON.parse(e.newValue));
+        emit();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getSnapshot() {
+  if (!state) state = load();
+  return state;
+}
+
+/** During SSR / prerender and hydration we render a skeleton: no localStorage, no hydration mismatch. */
+function getServerSnapshot() {
+  return null;
+}
+
+export function useData(): AppData | null {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+export function getData(): AppData {
+  return getSnapshot();
+}
+
+export function setData(next: AppData | ((d: AppData) => AppData)) {
+  const current = getSnapshot();
+  state = typeof next === "function" ? next(current) : next;
+  persist(state);
+  emit();
+}
+
+/** Mutate helper: any change made by the user means it's no longer pure sample data only if they reset. */
+export function update(fn: (d: AppData) => Partial<AppData>) {
+  setData((d) => ({ ...d, ...fn(d) }));
+}
+
+export function resetToSample() {
+  setData({ ...sampleData(), settings: getSnapshot().settings });
+}
+
+export function clearAll() {
+  setData(emptyData(getSnapshot().settings));
+}
+
+export const STORAGE_KEY = KEY;

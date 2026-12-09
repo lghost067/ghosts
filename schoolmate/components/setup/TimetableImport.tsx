@@ -1,0 +1,413 @@
+"use client";
+
+import { AlertCircle, ClipboardPaste, FileText, Loader2, ScanSearch, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { useRef, useState } from "react";
+import { extractFile } from "@/lib/extract";
+import { normCode, parseGrid, parseText, type ParsedRow } from "@/lib/parser";
+import { SAMPLE_TIMETABLE_TEXT } from "@/lib/sample";
+import { update, useData } from "@/lib/store";
+import type { DayIndex, Slot, SlotKind, Unit } from "@/lib/types";
+import { DAYS, UNIT_COLORS, cn, uid } from "@/lib/utils";
+import { Button, Card, Checkbox, Input, Segmented, Select, Textarea } from "../ui";
+
+const KINDS: SlotKind[] = ["Lecture", "Lab", "Tutorial", "Practical"];
+
+export function TimetableImport({ onDone }: { onDone?: () => void }) {
+  const data = useData()!;
+  const [mode, setMode] = useState<"file" | "paste">("file");
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState<ParsedRow[] | null>(null);
+  const [raw, setRaw] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (file: File) => {
+    setBusy(true);
+    setError("");
+    setFileName(file.name);
+    try {
+      const out = await extractFile(file);
+      setRaw(out.text);
+      const parsed = parseGrid(out.grid, data.units);
+      setRows(parsed);
+      if (!parsed.length) setError("Couldn’t spot any classes in that file. If it’s a scanned image, paste the text instead — or check the raw text below.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn’t read that file.");
+      setRows(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const parsePasted = (t = text) => {
+    setError("");
+    setRaw(t);
+    setFileName("");
+    const parsed = parseText(t, data.units);
+    setRows(parsed);
+    if (!parsed.length) setError("No classes found. Each line needs a day (or a day heading), a time range like 8:00-10:00 and a unit code like CSC 3101.");
+  };
+
+  if (rows && rows.length) {
+    return <Review rows={rows} setRows={setRows} raw={raw} fileName={fileName} onCancel={() => setRows(null)} onDone={onDone} />;
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-[15px] font-semibold">
+            <ScanSearch size={17} className="text-accent" /> Smart timetable import
+          </h3>
+          <p className="mt-0.5 text-[13px] text-muted">Drop your timetable and review what we found before anything is saved.</p>
+        </div>
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "file", label: <><UploadCloud size={14} /> File</> },
+            { value: "paste", label: <><ClipboardPaste size={14} /> Paste text</> },
+          ]}
+        />
+      </div>
+
+      {mode === "file" ? (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) handleFile(f);
+          }}
+          onClick={() => inputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition",
+            drag ? "border-accent bg-accent/[0.06]" : "border-line-strong hover:border-muted hover:bg-surface-2"
+          )}
+        >
+          {busy ? <Loader2 className="animate-spin text-accent" size={26} /> : <UploadCloud className="text-muted" size={26} />}
+          <p className="text-sm font-medium">{busy ? `Reading ${fileName}…` : "Drop a PDF or Word timetable here"}</p>
+          <p className="text-xs text-faint">.pdf · .docx · .txt · .csv — read right here in your browser, never uploaded</p>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".pdf,.docx,.txt,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleFile(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <Textarea
+            rows={9}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="font-mono text-[12.5px]"
+            placeholder={"Paste your timetable, e.g.\n\nMONDAY\n8:00 - 10:00   CSC 3101 Operating Systems   LH 2\nTue | 2-4pm | MAT 3103 | Maths Room 12"}
+          />
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setText(SAMPLE_TIMETABLE_TEXT);
+              }}
+            >
+              <Sparkles size={14} /> Fill with an example
+            </Button>
+            <Button variant="primary" disabled={!text.trim()} onClick={() => parsePasted()}>
+              <ScanSearch size={15} /> Find classes
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-4 flex gap-2 rounded-lg border border-warn/25 bg-warn/[0.06] p-3 text-[13px] text-warn">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <p>{error}</p>
+        </div>
+      )}
+      {raw && error && <RawText raw={raw} />}
+    </Card>
+  );
+}
+
+function RawText({ raw }: { raw: string }) {
+  return (
+    <details className="mt-3 rounded-lg border border-line">
+      <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted">Raw extracted text</summary>
+      <pre className="scrollbar-thin max-h-64 overflow-auto border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted">{raw}</pre>
+    </details>
+  );
+}
+
+function Review({
+  rows,
+  setRows,
+  raw,
+  fileName,
+  onCancel,
+  onDone,
+}: {
+  rows: ParsedRow[];
+  setRows: (r: ParsedRow[]) => void;
+  raw: string;
+  fileName: string;
+  onCancel: () => void;
+  onDone?: () => void;
+}) {
+  const data = useData()!;
+  const [replace, setReplace] = useState(data.timetable.length > 0);
+  const [syncWeekly, setSyncWeekly] = useState(true);
+
+  const patch = (id: string, p: Partial<ParsedRow>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const included = rows.filter((r) => r.include && r.day !== null);
+
+  // New units = codes that don't match an existing unit.
+  const newCodes = new Map<string, { code: string; name: string }>();
+  for (const r of rows) {
+    if (r.unitId) continue;
+    const key = normCode(r.code);
+    const prev = newCodes.get(key);
+    const goodName = r.name && normCode(r.name) !== key ? r.name : "";
+    if (!prev) newCodes.set(key, { code: r.code, name: goodName });
+    else if (goodName.length > prev.name.length) prev.name = goodName;
+  }
+
+  const confirm = () => {
+    const created = new Map<string, Unit>();
+    const units = [...data.units];
+    for (const r of included) {
+      if (r.unitId) continue;
+      const key = normCode(r.code);
+      if (created.has(key)) continue;
+      const info = newCodes.get(key)!;
+      const u: Unit = {
+        id: uid(),
+        code: info.code,
+        name: info.name || info.code,
+        lecturer: "",
+        color: UNIT_COLORS[units.length % UNIT_COLORS.length],
+        classesPerWeek: 1,
+      };
+      created.set(key, u);
+      units.push(u);
+    }
+    const slots: Slot[] = included.map((r) => ({
+      id: uid(),
+      unitId: r.unitId ?? created.get(normCode(r.code))!.id,
+      day: r.day as DayIndex,
+      start: r.start,
+      end: r.end > r.start ? r.end : r.start,
+      venue: r.venue,
+      kind: r.kind,
+    }));
+    update((d) => {
+      const timetable = replace ? slots : [...d.timetable, ...slots];
+      const counts = new Map<string, number>();
+      timetable.forEach((s) => counts.set(s.unitId, (counts.get(s.unitId) ?? 0) + 1));
+      return {
+        units: units.map((u) => (created.has(normCode(u.code)) || syncWeekly) && counts.get(u.id) ? { ...u, classesPerWeek: counts.get(u.id)! } : u),
+        timetable,
+        // Skips pinned to slots that no longer exist stay counted, just unpinned.
+        absences: replace ? d.absences.map((a) => ({ ...a, slotId: undefined })) : d.absences,
+      };
+    });
+    onDone?.();
+    onCancel();
+  };
+
+  return (
+    <Card className="p-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-[15px] font-semibold">
+            <FileText size={17} className="text-accent" /> Review {rows.length} classes
+          </h3>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {fileName ? `From ${fileName}. ` : ""}Fix anything that looks off, untick rows to skip them.
+            {newCodes.size > 0 && (
+              <span className="text-warn"> {newCodes.size} new unit{newCodes.size > 1 ? "s" : ""} will be created.</span>
+            )}
+          </p>
+        </div>
+      </div>
+
+      {/* Desktop table */}
+      <div className="scrollbar-thin -mx-5 hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[820px] text-left text-[13px]">
+          <thead className="text-xs text-faint">
+            <tr className="border-y border-line">
+              <th className="w-10 py-2 pl-5"></th>
+              <th className="py-2 pr-2 font-medium">Day</th>
+              <th className="py-2 pr-2 font-medium">Start</th>
+              <th className="py-2 pr-2 font-medium">End</th>
+              <th className="py-2 pr-2 font-medium">Unit</th>
+              <th className="py-2 pr-2 font-medium">Venue</th>
+              <th className="py-2 pr-2 font-medium">Type</th>
+              <th className="w-10 py-2 pr-5"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className={cn("border-b border-line align-middle", !r.include && "opacity-45")} title={r.source}>
+                <td className="py-1.5 pl-5">
+                  <Checkbox checked={r.include} onChange={() => patch(r.id, { include: !r.include })} label="Include row" />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <DaySelect value={r.day} onChange={(day) => patch(r.id, { day, include: r.include || day !== null })} />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <Input type="time" className="h-8 w-[110px]" value={r.start} onChange={(e) => patch(r.id, { start: e.target.value })} />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <Input type="time" className="h-8 w-[110px]" value={r.end} onChange={(e) => patch(r.id, { end: e.target.value })} />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <UnitSelect row={r} units={data.units} newCodes={newCodes} onChange={(p) => patch(r.id, p)} />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <Input className="h-8 min-w-[130px]" value={r.venue} onChange={(e) => patch(r.id, { venue: e.target.value })} placeholder="Venue" />
+                </td>
+                <td className="py-1.5 pr-2">
+                  <Select className="h-8 w-[118px]" value={r.kind} onChange={(e) => patch(r.id, { kind: e.target.value as SlotKind })}>
+                    {KINDS.map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </Select>
+                </td>
+                <td className="py-1.5 pr-5">
+                  <Button variant="ghost" size="icon-sm" onClick={() => setRows(rows.filter((x) => x.id !== r.id))} aria-label="Remove row">
+                    <Trash2 size={14} />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile cards */}
+      <div className="space-y-2.5 md:hidden">
+        {rows.map((r) => (
+          <div key={r.id} className={cn("rounded-lg border border-line p-3", !r.include && "opacity-50")}>
+            <div className="mb-2 flex items-center gap-2">
+              <Checkbox checked={r.include} onChange={() => patch(r.id, { include: !r.include })} label="Include row" />
+              <UnitSelect row={r} units={data.units} newCodes={newCodes} onChange={(p) => patch(r.id, p)} />
+              <Button variant="ghost" size="icon-sm" onClick={() => setRows(rows.filter((x) => x.id !== r.id))} aria-label="Remove row">
+                <Trash2 size={14} />
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <DaySelect value={r.day} onChange={(day) => patch(r.id, { day })} />
+              <Input type="time" className="h-8" value={r.start} onChange={(e) => patch(r.id, { start: e.target.value })} />
+              <Input type="time" className="h-8" value={r.end} onChange={(e) => patch(r.id, { end: e.target.value })} />
+              <Input className="col-span-2 h-8" value={r.venue} onChange={(e) => patch(r.id, { venue: e.target.value })} placeholder="Venue" />
+              <Select className="h-8" value={r.kind} onChange={(e) => patch(r.id, { kind: e.target.value as SlotKind })}>
+                {KINDS.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 space-y-2.5 rounded-lg border border-line bg-surface-2 p-3 text-[13px]">
+        {data.timetable.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-2.5">
+            <Checkbox checked={replace} onChange={() => setReplace(!replace)} label="Replace current timetable" />
+            Replace my current timetable ({data.timetable.length} classes) instead of adding to it
+          </label>
+        )}
+        <label className="flex cursor-pointer items-center gap-2.5">
+          <Checkbox checked={syncWeekly} onChange={() => setSyncWeekly(!syncWeekly)} label="Sync classes per week" />
+          Set each unit’s “classes per week” from this timetable
+        </label>
+      </div>
+
+      <RawText raw={raw} />
+
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>
+          Back
+        </Button>
+        <Button variant="primary" disabled={!included.length} onClick={confirm}>
+          Save {included.length} class{included.length === 1 ? "" : "es"} to timetable
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function DaySelect({ value, onChange }: { value: DayIndex | null; onChange: (d: DayIndex | null) => void }) {
+  return (
+    <Select className={cn("h-8 w-full min-w-[112px]", value === null && "border-warn/60")} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : (Number(e.target.value) as DayIndex))}>
+      <option value="">Day?</option>
+      {DAYS.map((d, i) => (
+        <option key={d} value={i}>
+          {d}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+function UnitSelect({
+  row,
+  units,
+  newCodes,
+  onChange,
+}: {
+  row: ParsedRow;
+  units: Unit[];
+  newCodes: Map<string, { code: string; name: string }>;
+  onChange: (p: Partial<ParsedRow>) => void;
+}) {
+  const value = row.unitId ?? `new:${normCode(row.code)}`;
+  const isNew = !row.unitId;
+  return (
+    <Select
+      className={cn("h-8 min-w-[200px] flex-1", isNew && "border-warn/50")}
+      value={value}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v.startsWith("new:")) {
+          const info = newCodes.get(v.slice(4));
+          onChange({ unitId: null, code: info?.code ?? row.code });
+        } else {
+          const u = units.find((x) => x.id === v)!;
+          onChange({ unitId: u.id, code: u.code, name: u.name });
+        }
+      }}
+    >
+      {units.map((u) => (
+        <option key={u.id} value={u.id}>
+          {u.code} · {u.name}
+        </option>
+      ))}
+      {[...newCodes.entries()].map(([key, info]) => (
+        <option key={key} value={`new:${key}`}>
+          ✦ New: {info.code}
+          {info.name ? ` · ${info.name}` : ""}
+        </option>
+      ))}
+    </Select>
+  );
+}
