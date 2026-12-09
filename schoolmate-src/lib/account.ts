@@ -233,9 +233,14 @@ function applyCloud(data: AppData, at: number) {
   set({ status: "synced", lastSyncedAt: at, error: null });
 }
 
+let syncSession = 0; // bumped by stopSync, so a sign-out mid-connect cancels the rest of startSync
+
 async function startSync(user: AccountUser) {
+  const session = ++syncSession;
   const fb = await loadFirebase();
-  ref = fb.fs.doc(fb.db, "users", user.uid);
+  if (session !== syncSession) return;
+  const myRef = fb.fs.doc(fb.db, "users", user.uid);
+  ref = myRef;
   set({ status: "connecting", error: null });
 
   let meta = readMeta();
@@ -246,7 +251,8 @@ async function startSync(user: AccountUser) {
   }
 
   try {
-    const snap = await fb.fs.getDoc(ref);
+    const snap = await fb.fs.getDoc(myRef);
+    if (session !== syncSession) return; // signed out (or account deleted) while loading
     // Re-read after the network wait: you may have tapped something while it was loading.
     const local = getData();
     meta = readMeta();
@@ -274,9 +280,10 @@ async function startSync(user: AccountUser) {
   }
 
   // Live updates from your other devices.
+  if (session !== syncSession) return;
   unsubSnapshot?.();
   unsubSnapshot = fb.fs.onSnapshot(
-    ref,
+    myRef,
     (snap) => {
       if (!snap.exists() || snap.metadata.hasPendingWrites || state.conflict) return;
       const at = Number(snap.get("updatedAt")) || 0;
@@ -294,6 +301,7 @@ async function startSync(user: AccountUser) {
 }
 
 function stopSync() {
+  syncSession++;
   unsubSnapshot?.();
   unsubSnapshot = null;
   if (pushTimer) clearTimeout(pushTimer);

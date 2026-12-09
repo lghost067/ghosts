@@ -2,4 +2,4 @@
 :HL["/ghosts/schoolmate/_next/static/media/GeistMono_Variable.p.2vtemngyy8z-u.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/ghosts/schoolmate/_next/static/media/Geist_Variable-s.p.43azbxi7zpibd.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"8UvAZApwkthztfRCN-Pt6","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"YZBHPlSRbkLN1MbhnNeKs","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
