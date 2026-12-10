@@ -1,9 +1,9 @@
 "use client";
 
-import { addDays, addWeeks, differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
+import { addDays, addWeeks, format, isSameDay, parseISO } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { effectiveEndDate, isSkipped, occurrencesBetween, breakOn, visible, type Occurrence } from "@/lib/schedule";
+import { effectiveEndDate, isSkipped, occurrencesBetween, breakOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
 import type { AppData, DayIndex } from "@/lib/types";
 import { DAYS, DAYS_SHORT, cn, dayIndexOf, fmtRange, fmtTime, minutesOf, tint, toISODate, weekStart } from "@/lib/utils";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "./classes";
@@ -22,11 +22,12 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
 
   const sem = data.semester;
   const semEnd = effectiveEndDate(data);
-  const semStart = sem ? weekStart(parseISO(sem.startDate)) : null;
-  const weekNo = semStart ? Math.floor(differenceInCalendarDays(anchor, semStart) / 7) + 1 : null;
   const inTeaching = (iso: string) => !!sem && iso >= sem.startDate && !!semEnd && iso <= semEnd;
 
   const weekIso = [0, 1, 2, 3, 4, 5, 6].map((d) => toISODate(addDays(anchor, d)));
+  // Same teaching-week numbers the "runs in weeks" feature uses (breaks that push the semester back pause it).
+  const labelDay = weekIso.find((iso) => inTeaching(iso) && !breakOn(data, iso));
+  const weekNo = labelDay ? teachingWeekOf(data, labelDay) : null;
   const occ = occurrencesBetween(data, weekIso[0], weekIso[6]);
   const weekendUsed = data.timetable.some((s) => s.day >= 5) || occ.some((o) => dayIndexOf(parseISO(o.date)) >= 5);
   const days = (weekendUsed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4]) as DayIndex[];
@@ -57,13 +58,14 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
             <p className="text-sm font-semibold">
               {format(anchor, "d MMM")} – {format(addDays(anchor, 6), "d MMM yyyy")}
             </p>
-            {weekNo !== null && sem && (
+            {sem && (
               <p className="text-xs text-faint">
-                {breaksThisWeek.length
-                  ? `🏖️ ${breaksThisWeek.map((b) => b.name).join(", ")}`
-                  : inTeaching(weekIso[0]) || inTeaching(weekIso[4])
-                    ? `Week ${weekNo} of the semester`
-                    : "Outside teaching weeks"}
+                {[
+                  weekNo !== null ? `Teaching week ${weekNo} of ${sem.teachingWeeks}` : breaksThisWeek.length ? "" : "Outside teaching weeks",
+                  breaksThisWeek.length ? `🏖️ ${breaksThisWeek.map((b) => b.name).join(", ")}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             )}
           </div>

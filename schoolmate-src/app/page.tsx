@@ -10,7 +10,7 @@ import { EventRow, isDeadline } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { toggleOccurrenceSkip } from "@/lib/actions";
-import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, visible, type Occurrence } from "@/lib/schedule";
+import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
@@ -39,17 +39,12 @@ export default function TodayPage() {
     const end = parseISO(effectiveEndDate(data)!);
     const todayIso = toISODate(now);
     const brk = breakOn(data, todayIso);
-    // Teaching week number, not counting days spent on breaks.
-    const breakDaysSoFar = data.breaks.reduce((n, b) => {
-      const lo = b.start > semester.startDate ? b.start : semester.startDate;
-      const hi = b.end < todayIso ? b.end : todayIso;
-      return lo <= hi ? n + differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1 : n;
-    }, 0);
     if (isBefore(now, start)) weekLabel = `Starts in ${plural(differenceInCalendarDays(start, now), "day")}`;
     else if (isAfter(now, addDays(end, 1))) weekLabel = "Semester over 🎉";
     else if (brk) weekLabel = `🏖️ ${brk.name}`;
     else {
-      const week = Math.floor((differenceInCalendarDays(now, start) - breakDaysSoFar) / 7) + 1;
+      // Same teaching-week numbers as the calendar and "runs in weeks".
+      const week = teachingWeekOf(data, todayIso) ?? 1;
       weekLabel = `Week ${Math.min(semester.teachingWeeks, Math.max(1, week))} of ${semester.teachingWeeks}`;
     }
   }
