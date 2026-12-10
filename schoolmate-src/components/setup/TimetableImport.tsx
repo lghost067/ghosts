@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { extractFile } from "@/lib/extract";
-import { addMinutes, DEFAULT_CLASS_MINUTES, dedupeRows, normCode, parseGrid, parseTables, parseText, type ParsedRow } from "@/lib/parser";
+import { addMinutes, DEFAULT_CLASS_MINUTES, dedupeRows, unitNameFrom, normCode, parseGrid, parseTables, parseText, type ParsedRow } from "@/lib/parser";
 import { SAMPLE_TIMETABLE_TEXT } from "@/lib/sample";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind, Unit } from "@/lib/types";
@@ -251,14 +251,14 @@ function Review({
 
   // New units = codes that don't match an existing unit.
   const newCodes = new Map<string, { code: string; name: string }>();
+  const namesByCode = new Map<string, string[]>();
   for (const r of rows) {
     if (r.unitId) continue;
     const key = normCode(r.code);
-    const prev = newCodes.get(key);
-    const goodName = r.name && normCode(r.name) !== key ? r.name : "";
-    if (!prev) newCodes.set(key, { code: r.code, name: goodName });
-    else if (goodName.length > prev.name.length) prev.name = goodName;
+    if (!newCodes.has(key)) newCodes.set(key, { code: r.code, name: "" });
+    if (r.name && normCode(r.name) !== key) namesByCode.set(key, [...(namesByCode.get(key) ?? []), r.name]);
   }
+  for (const [key, info] of newCodes) info.name = unitNameFrom(namesByCode.get(key) ?? []);
 
   const confirm = () => {
     const created = new Map<string, Unit>();

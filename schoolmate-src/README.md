@@ -98,12 +98,18 @@ that look just like unit codes. The importer handles that in two steps, all in t
    a Venue column, a bold venue line, or a lone code under a class. Lecturers are found by title or position,
    so names without a title work too.
 
+Some timetables split one class over boxes stacked inside a day's band (code on top, name + venue in the
+middle, lecturer below). Those boxes are merged back into one class before reading. Venues that don't look
+like rooms ("OVB SHABA") are found by position, lecturers can be initials ("R Ombasa") printed above or below
+the venue, and boxes with no unit code become their own unit ("Maisha Program 1" → `MAISHA 1`). Sports/clubs
+are listed unticked, and lunch/break notes are ignored.
+
 Timetables without borders fall back to a line-based reader that handles list rows
 (`Mon | 8:00-10:00 | CSC 3101 | LH 2`), "MONDAY" headings, and simple grids. You always review and edit the
 rows before anything is saved.
 
 ```bash
-npm run test:import                        # 8 timetable fixtures (made-up names) must read exactly right
+npm run test:import                        # 9 timetable fixtures (made-up names) must read exactly right
 npm run test:import -- path/to/your.pdf    # also show what your own timetable produces
 ```
 

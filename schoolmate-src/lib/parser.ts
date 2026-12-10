@@ -10,7 +10,7 @@
  * It is a best guess on purpose: the review screen lets you fix anything before saving.
  */
 import type { ClassMode, DayIndex, SlotKind, Unit } from "./types";
-import { cellText, tableToGrid, type Table } from "./table";
+import { cellText, tableToGrid, type Table, type TableCell } from "./table";
 import { uid } from "./utils";
 
 export type Grid = string[][];
@@ -584,9 +584,13 @@ const SUBJECT_WORDS = new Set(
   ).split(" ")
 );
 
-/** "Erick Sika": 2–4 capitalised words that aren't subject words, rooms or class types. */
-function personLike(text: string) {
+/** "Erick Sika", "R Ombasa", "R Mutura/P Mumo": capitalised names that aren't subject words or rooms. */
+function personLike(text: string): boolean {
   const t = text.trim();
+  if (/[/&,]/.test(t)) {
+    const parts = t.split(/\s*[/&,]\s*/).filter(Boolean);
+    return parts.length > 1 && parts.every((p) => personLike(p) || !!findLecturer(p));
+  }
   if (!t || t.length > 40 || /\d/.test(t)) return false;
   const words = t.split(/\s+/);
   if (words.length < 2 || words.length > 4) return false;
@@ -691,14 +695,32 @@ export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]
     }
     let lectIdx = body.findIndex((l, j) => j !== venueIdx && !!findLecturer(l.text));
     if (lectIdx < 0) {
-      // No title ("Erick Sika"): the person-looking line just above the venue, or the last line.
-      const cand = venueIdx > 0 ? venueIdx - 1 : venueIdx < 0 && body.length >= 1 ? body.length - 1 : -1;
-      if (cand >= 0 && personLike(body[cand].text)) lectIdx = cand;
+      // No title ("Erick Sika", "R Ombasa"): a person-looking line just above or just below the venue,
+      // or the last line.
+      const cands = venueIdx >= 0 ? [venueIdx + 1, venueIdx - 1] : [body.length - 1];
+      // When the code line carries no name ("HED 2101" alone), the first line below it is the name.
+      const firstPossible = s.rest || s.knownName ? 0 : 1;
+      lectIdx = cands.find((j) => j >= firstPossible && j < body.length && personLike(body[j].text)) ?? -1;
     }
+    // Lecturer printed last with no recognisable room after it: the line just above is the venue
+    // ("Computing Fundamentals / STM F1 02 / R Ombasa").
+    if (venueIdx < 0 && lectIdx >= 1 && lectIdx === body.length - 1 && weakVenue(body[lectIdx - 1].text)) venueIdx = lectIdx - 1;
     const nameEnd = Math.min(lectIdx >= 0 ? lectIdx : Infinity, venueIdx >= 0 ? venueIdx : Infinity, body.length);
     const nameParts = [s.knownName || first.name, ...(s.knownName ? [] : body.slice(0, nameEnd).map((l) => l.text))];
-    const lecturer = lectIdx >= 0 ? findLecturer(body[lectIdx].text) || clean(body[lectIdx].text) : first.lecturer;
-    let venue = noPlaceholder(venueIdx >= 0 ? clean(body[venueIdx].text.replace(/^venue\s*[:-]\s*/i, "")) : first.venue);
+    // "Economics STM-B" + "F2-01": a block code stuck to the end of the name belongs to the venue.
+    let venuePrefix = "";
+    if (!s.knownName && venueIdx >= 0 && nameParts.length) {
+      const last = nameParts[nameParts.length - 1];
+      const venueLine = body[venueIdx].text.trim();
+      // "Economics STM-B" + "F2-01", or "Gents STM" + "B F5 05" (the room name was wrapped).
+      const m = /\s([A-Z]{2,6}-[A-Z0-9]{1,3})$/.exec(last) ?? (/^[A-Z]\s/.test(venueLine) ? /\s([A-Z]{2,6})$/.exec(last) : null);
+      if (m) {
+        nameParts[nameParts.length - 1] = last.slice(0, m.index);
+        venuePrefix = m[1] + " ";
+      }
+    }
+    const lecturer = lectIdx >= 0 ? findLecturer(body[lectIdx].text) || body[lectIdx].text.replace(/\s+/g, " ").trim() : first.lecturer;
+    let venue = noPlaceholder(venueIdx >= 0 ? venuePrefix + clean(body[venueIdx].text.replace(/^venue\s*[:-]\s*/i, "")) : first.venue);
     const link = URL_RE.exec(blockText)?.[0] ?? "";
     const online = !!link || ONLINE_RE.test(venue) || ONLINE_RE.test(blockText);
     if (online) venue = "";
@@ -725,6 +747,35 @@ function nameLineOnly(text: string): { name: string; lecturer: string; venue: st
   const lecturer = findLecturer(rest);
   if (lecturer) rest = rest.replace(lecturer, " ");
   return { name: clean(rest), lecturer, venue: "" };
+}
+
+const NOT_A_CLASS = /\b(?:lunch|break|tea|recess|free|chapel|devotion|prayers?|no\s+class(?:es)?|reserved)\b/i;
+const OPTIONAL_ACTIVITY = /\b(?:sports?|clubs?|games|societ(?:y|ies)|co-?curricular)\b/i;
+
+/** A class box with no unit code: make a stand-in code from its name ("Maisha Program 1" → "MAISHA 1"). */
+function codelessClass(lines: { text: string; bold: boolean }[]): { cls: CellClass; include: boolean } | null {
+  const L = lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, " ").trim() })).filter((l) => l.text && !isTimeOrDayLine(l.text));
+  if (!L.length) return null;
+  const all = L.map((l) => l.text).join(" ");
+  if (NOT_A_CLASS.test(all) || !/[A-Za-z]{3,}/.test(all)) return null;
+  const fake = [{ text: "XXX 000: placeholder", bold: false }, ...L];
+  const k = readCell(fake, [])[0];
+  const name = clean(k.name.replace(/^placeholder\s*/i, "")) || clean(L[0].text);
+  const words = name.split(/[\s/]+/).filter(Boolean);
+  const num = /\b(\d+|I{1,3}|IV)\b/.exec(name)?.[1];
+  const code = `${words[0].replace(/[^A-Za-z]/g, "").slice(0, 8).toUpperCase()}${num ? ` ${num}` : ""}`;
+  // "SPORTS CLUBS" → "Sports Clubs" (all-caps notes read like shouting in the app).
+  const tidy = /[a-z]/.test(name) ? name : name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  return { cls: { ...k, code, unitId: null, name: tidy }, include: !OPTIONAL_ACTIVITY.test(all) };
+}
+
+/** "STM F1 02", "OVB SHABA", "F2-01": room-ish enough when its position says it's the venue. */
+function weakVenue(text: string) {
+  const t = text.trim();
+  if (!t || t.length > 32 || personLike(t)) return false;
+  if (roomLike(t) || ONLINE_RE.test(t) || /\d/.test(t)) return true;
+  const letters = t.replace(/[^A-Za-z]/g, "");
+  return letters.length >= 3 && letters.replace(/[^A-Z]/g, "").length / letters.length >= 0.7;
 }
 
 /** "Data Structures (LH 4) Dr. X" → name / venue / lecturer, all on one line. */
@@ -833,16 +884,49 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
         return { start: first.start, end: addMinutes(last!.start, DEFAULT_CLASS_MINUTES), guessed: true };
       };
 
+      // Some timetables split one class over boxes stacked inside a day's band of rows (code on top,
+      // name + venue in the middle, lecturer below). Boxes in the same day band whose time spans
+      // overlap are one class: merge them, top to bottom, before reading.
+      const content = table.cells
+        .filter((c) => c.r0 > hr && c.c0 > hc && c.lines.length)
+        .sort((a, b) => (timeMajor ? a.c0 - b.c0 || a.r0 - b.r0 : a.r0 - b.r0 || a.c0 - b.c0));
+      const bandOf = (c: TableCell) => (timeMajor ? at(hr, c.c0) : at(c.r0, hc));
+      const groups: { band: TableCell | undefined; r0: number; r1: number; c0: number; c1: number; cells: TableCell[] }[] = [];
+      for (const c of content) {
+        const band = bandOf(c);
+        const g = groups.find(
+          (x) => x.band === band && (timeMajor ? c.r0 <= x.r1 && c.r1 >= x.r0 : c.c0 <= x.c1 && c.c1 >= x.c0)
+        );
+        if (g) {
+          g.cells.push(c);
+          g.r0 = Math.min(g.r0, c.r0);
+          g.r1 = Math.max(g.r1, c.r1);
+          g.c0 = Math.min(g.c0, c.c0);
+          g.c1 = Math.max(g.c1, c.c1);
+        } else groups.push({ band, r0: c.r0, r1: c.r1, c0: c.c0, c1: c.c1, cells: [c] });
+      }
+
       const out: ParsedRow[] = [];
-      for (const cell of table.cells) {
-        if (cell.r0 <= hr || cell.c0 <= hc || !cell.lines.length) continue;
-        const day = timeMajor ? colDay.get(cell.c0) ?? null : rowDay.get(cell.r0) ?? null;
-        const slot = timeMajor ? span(rowTime, cell.r0, cell.r1) : span(colTime, cell.c0, cell.c1);
-        for (const k of readCell(cell.lines, units)) {
+      for (const g of groups) {
+        const ordered = [...g.cells].sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0);
+        const lines = ordered.flatMap((c) => c.lines);
+        const source = ordered.map((c) => cellText(c).replace(/\n/g, " | ")).join(" | ");
+        const day = timeMajor ? colDay.get(g.c0) ?? null : rowDay.get(g.r0) ?? null;
+        const slot = timeMajor ? span(rowTime, g.r0, g.r1) : span(colTime, g.c0, g.c1);
+        let classes = readCell(lines, units);
+        let include = true;
+        if (!classes.length) {
+          // No unit code at all ("Maisha Program 1", "SPORTS/CLUBS"): still a class, or a lunch-type note.
+          const k = codelessClass(lines);
+          if (!k) continue;
+          classes = [k.cls];
+          include = k.include;
+        }
+        for (const k of classes) {
           const time = k.time ?? slot;
           out.push({
             id: uid(),
-            include: (k.day ?? day) !== null && !!time,
+            include: include && (k.day ?? day) !== null && !!time,
             day: k.day ?? day,
             start: time?.start ?? "08:00",
             end: time?.end ?? addMinutes("08:00", DEFAULT_CLASS_MINUTES),
@@ -855,7 +939,7 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
             mode: k.mode,
             link: k.link,
             lecturer: k.lecturer,
-            source: cellText(cell).replace(/\n/g, " | "),
+            source,
           });
         }
       }
@@ -937,4 +1021,21 @@ export function dedupeRows(rows: ParsedRow[]): ParsedRow[] {
       return true;
     })
     .sort((a, b) => (a.day ?? 9) - (b.day ?? 9) || a.start.localeCompare(b.start));
+}
+
+/**
+ * One name for a unit seen with several ("Maisha Program 1 ICS A Ladies" / "… ICS A Gents"):
+ * the words they all start with, otherwise the longest.
+ */
+export function unitNameFrom(names: string[]): string {
+  const list = names.map((n) => n.trim()).filter(Boolean);
+  if (!list.length) return "";
+  if (list.every((n) => n === list[0])) return list[0];
+  const split = list.map((n) => n.split(/\s+/));
+  const common: string[] = [];
+  for (let i = 0; split.every((w) => i < w.length && w[i].toLowerCase() === split[0][i].toLowerCase()); i++) common.push(split[0][i]);
+  // Drop trailing group labels the names share ("ICS A" before "Ladies"/"Gents").
+  while (common.length > 1 && /^(?:[A-Z]{1,4}|[A-Z]\d?)$/.test(common[common.length - 1])) common.pop();
+  const prefix = common.join(" ").replace(/[\s(–-]+$/, "");
+  return prefix.length >= 4 ? prefix : list.reduce((a, b) => (b.length > a.length ? b : a));
 }

@@ -27,6 +27,29 @@ const CASES: { file: string; expect: Expect[] }[] = [
   { file: "list.pdf", expect: messy },
   { file: "list-borderless.pdf", expect: messy },
   {
+    // One class = 3 stacked boxes in a day's band (code / name + venue / lecturer), "8.15" times,
+    // lecturers as initials printed under the venue, classes without a unit code.
+    file: "stacked-day-major.pdf",
+    expect: [
+      { day: 0, start: "08:15", end: "10:15", code: "ICS 1101", name: "Computing Fundamentals", lecturer: "K Wanjala", venue: "QTB F1 02" },
+      { day: 0, start: "12:15", end: "14:15", code: "ICS 1103", name: "Differential Calculus", lecturer: "L Achieng", venue: "QTB-B -B 02" },
+      { day: 0, start: "14:15", end: "16:15", code: "ICS 1102", name: "Introduction to Programming", lecturer: "B Kariuki", venue: "QTBB B 03" },
+      { day: 1, start: "10:15", end: "12:15", code: "HED 2101", name: "Philosophical Anthropology", lecturer: "N Mwende", venue: "XYZ HALL" },
+      { day: 1, start: "12:15", end: "13:15", code: "ICS 1105", name: "Fundamentals of Economics", lecturer: "T Odera", venue: "QTB-B F2-01" },
+      { day: 1, start: "14:15", end: "15:15", code: "MAISHA 1", lecturer: "S Njeri", venue: "Language Lab" },
+      { day: 2, start: "10:15", end: "12:15", code: "ICS 1102", name: "Introduction to Programming", lecturer: "B Kariuki", venue: "QTB B F5 02" },
+      { day: 2, start: "12:15", end: "13:15", code: "HED 1102", name: "Communication Skills 1", lecturer: "C Kibet", venue: "QTB B B 03" },
+      { day: 2, start: "14:15", end: "15:15", code: "HED 2101", name: "Philosophical Anthropology", lecturer: "N Mwende", venue: "QTB B F5 01" },
+      { day: 2, start: "16:15", end: "17:15", code: "ICS 1104", name: "Discrete Mathematics", lecturer: "D Auma", venue: "ABC 1" },
+      { day: 3, start: "08:15", end: "10:15", code: "HED 1102", name: "Communication Skills 1", lecturer: "C Kibet", venue: "QTB B F1 04" },
+      { day: 3, start: "10:15", end: "11:15", code: "ICS 1103", name: "Differential Calculus", lecturer: "L Achieng", venue: "QTB F5 01" },
+      { day: 3, start: "12:15", end: "13:15", code: "MAISHA 1", lecturer: "F Kamau/G Wairimu", venue: "QTB B F5 05" },
+      { day: 3, start: "14:15", end: "16:15", code: "ICS 1104", name: "Discrete Mathematics", lecturer: "D Auma", venue: "QTB B F1 02" },
+      { day: 4, start: "08:15", end: "10:15", code: "ICS 1101", name: "Computing Fundamentals", lecturer: "K Wanjala", venue: "QTB-B F1-04" },
+      { day: 4, start: "11:15", end: "13:15", code: "ICS 1105", name: "Fundamentals of Economics", lecturer: "T Odera", venue: "ABC 2" },
+    ],
+  },
+  {
     file: "basic-time-major.pdf",
     expect: [
       v(0, "08:00", "10:00", "CSC 3101", "LH 2"),
@@ -68,10 +91,11 @@ async function extract(path: string): Promise<Extracted> {
   }
 }
 
-async function read(path: string): Promise<ParsedRow[]> {
+async function readAll(path: string): Promise<ParsedRow[]> {
   const out = await extract(path);
-  return dedupeRows([...parseTables(out.tables, []), ...parseGrid(out.grid, [])]).filter((r) => r.include);
+  return dedupeRows([...parseTables(out.tables, []), ...parseGrid(out.grid, [])]);
 }
+const read = async (path: string) => (await readAll(path)).filter((r) => r.include);
 
 const show = (rows: ParsedRow[]) =>
   console.table(rows.map((r) => ({ day: r.day, start: r.start, end: r.end, code: r.code, name: r.name, lecturer: r.lecturer, venue: r.venue, mode: r.mode })));
@@ -98,6 +122,15 @@ for (const c of CASES) {
     problems.forEach((p) => console.log(`    ${p}`));
     show(rows);
   } else console.log(`✓ ${c.file} — ${c.expect.length}/${c.expect.length} classes exactly right`);
+}
+
+// Sports/clubs are offered in the review, but unticked.
+{
+  const sports = (await readAll(join(dir, "stacked-day-major.pdf"))).find((r) => /sports/i.test(r.name));
+  if (!sports || sports.include) {
+    failed++;
+    console.log("✗ stacked-day-major.pdf: SPORTS/CLUBS should be listed but unticked");
+  } else console.log("✓ stacked-day-major.pdf — SPORTS/CLUBS listed, unticked");
 }
 
 for (const extra of process.argv.slice(2)) {
