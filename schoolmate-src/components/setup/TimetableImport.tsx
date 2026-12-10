@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   UploadCloud,
+  Users,
   Video,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -232,6 +233,19 @@ function Review({
 }) {
   const [defaultMins, setDefaultMins] = useState(DEFAULT_CLASS_MINUTES);
   const anyGuessed = rows.some((r) => r.endGuessed);
+  // Classes split by group ("Group A/B", "Ladies/Gents"): ask which one you're in, so the other
+  // group's classes don't double your attendance totals.
+  const families = new Map<string, string[]>();
+  for (const g of new Set(rows.map((r) => r.group).filter(Boolean))) {
+    const fam = /^Group /.test(g) ? "Group" : "Ladies / Gents";
+    families.set(fam, [...(families.get(fam) ?? []), g].sort());
+  }
+  const [myGroups, setMyGroups] = useState<Record<string, string>>({});
+  const pickGroup = (fam: string, g: string) => {
+    setMyGroups({ ...myGroups, [fam]: g });
+    const members = families.get(fam) ?? [];
+    setRows(rows.map((r) => (members.includes(r.group) ? { ...r, include: g === "" || r.group === g } : r)));
+  };
   const data = useData()!;
   const [replace, setReplace] = useState(data.timetable.length > 0);
   const [syncWeekly, setSyncWeekly] = useState(true);
@@ -329,6 +343,20 @@ function Review({
         </div>
       </div>
 
+      {[...families.entries()].map(([fam, groups]) => (
+        <div key={fam} className="mb-4 rounded-lg border border-accent/30 bg-accent/[0.05] px-3 py-2.5 text-[13px]">
+          <p className="mb-2 flex items-center gap-1.5 font-medium">
+            <Users size={14} /> Some classes are split by {fam === "Group" ? "group" : "Ladies / Gents"}. Which one are you in?
+          </p>
+          <Segmented
+            value={myGroups[fam] ?? ""}
+            onChange={(g) => pickGroup(fam, g)}
+            options={[{ value: "", label: "Not sure (keep all)" }, ...groups.map((g) => ({ value: g, label: g }))]}
+          />
+          <p className="mt-1.5 text-xs text-muted">The other group’s classes get unticked so they don’t count towards your attendance.</p>
+        </div>
+      ))}
+
       {anyGuessed && (
         <label className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px] text-muted">
           <Clock size={14} />
@@ -385,7 +413,7 @@ function Review({
                 </td>
                 <td className="py-1.5 pr-2">
                   <UnitSelect row={r} units={data.units} newCodes={newCodes} onChange={(p) => patch(r.id, p)} />
-                  {r.lecturer && <p className="mt-0.5 truncate pl-1 text-[11px] text-faint">👤 {r.lecturer}</p>}
+                  <RowMeta r={r} />
                 </td>
                 <td className="py-1.5 pr-2">
                   <WhereInput r={r} onChange={(p) => patch(r.id, p)} />
@@ -419,7 +447,9 @@ function Review({
                 <Trash2 size={14} />
               </Button>
             </div>
-            {r.lecturer && <p className="-mt-1 mb-2 truncate pl-7 text-xs text-faint">👤 {r.lecturer}</p>}
+            <div className="-mt-1 mb-2 pl-7">
+              <RowMeta r={r} />
+            </div>
             <div className="grid grid-cols-3 gap-2">
               <DaySelect value={r.day} onChange={(day) => patch(r.id, { day })} />
               <Input type="time" className="h-8" value={r.start} onChange={(e) => patch(r.id, { start: e.target.value })} />
@@ -486,6 +516,18 @@ function WhereInput({ r, onChange }: { r: ParsedRow; onChange: (p: Partial<Parse
         <Input className="h-8" value={r.venue} onChange={(e) => onChange({ venue: e.target.value })} placeholder="Venue" />
       )}
     </div>
+  );
+}
+
+/** Lecturer, group and teaching weeks under a class in the review. */
+function RowMeta({ r }: { r: ParsedRow }) {
+  if (!r.lecturer && !r.group && !r.weeks) return null;
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-1 text-[11px] text-faint">
+      {r.lecturer && <span className="truncate">👤 {r.lecturer}</span>}
+      {r.group && <span className="rounded bg-accent/15 px-1.5 py-px font-medium text-accent">{r.group}</span>}
+      {r.weeks && <span className="rounded bg-surface-3 px-1.5 py-px">Weeks {r.weeks}</span>}
+    </p>
   );
 }
 

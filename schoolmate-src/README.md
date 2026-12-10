@@ -104,13 +104,19 @@ like rooms ("OVB SHABA") are found by position, lecturers can be initials ("R Om
 the venue, and boxes with no unit code become their own unit ("Maisha Program 1" → `MAISHA 1`). Sports/clubs
 are listed unticked, and lunch/break notes are ignored.
 
+Also handled: bare-hour time labels ("8–9", "1–2", "12–1 pm"), list exports with Start/End/Activity/Weeks
+columns, two groups sharing a slot ("GRP A: …", "Lab - Group B", "Ladies/Gents": the review asks which group
+you're in and unticks the other's classes), several lecturers on one line, titles like Tech./Rev./Eng., staff
+roles ("Tutorial Fellow", "TBA"), and room codes in brackets ("(SW101)") that look like unit codes.
+
 Timetables without borders fall back to a line-based reader that handles list rows
 (`Mon | 8:00-10:00 | CSC 3101 | LH 2`), "MONDAY" headings, and simple grids. You always review and edit the
 rows before anything is saved.
 
 ```bash
-npm run test:import                        # 9 timetable fixtures (made-up names) must read exactly right
+npm run test:import                        # 14 timetable fixtures (made-up names) must read exactly right
 npm run test:import -- path/to/your.pdf    # also show what your own timetable produces
+npx tsx scripts/test-import.mts --save test/fixtures/new.pdf   # record a new fixture's answers (then check them!)
 ```
 
 The pdf.js worker is copied to `public/` by `scripts/copy-pdf-worker.mjs` before every `dev`/`build`.

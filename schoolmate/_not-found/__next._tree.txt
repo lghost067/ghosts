@@ -1,4 +1,4 @@
-:HL["/ghosts/schoolmate/_next/static/chunks/1_q2ybowx276k.css","style"]
+:HL["/ghosts/schoolmate/_next/static/chunks/35j5a9_uyd3fx.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"KYOA6XwnZ_atEM9KKcARQ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"RrNketTFI-dYRQ4-KJMB8","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

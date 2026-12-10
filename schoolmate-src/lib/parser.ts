@@ -33,6 +33,10 @@ export interface ParsedRow {
   link: string;
   lecturer: string;
   endGuessed: boolean;
+  /** "Group A", "Ladies"… when the timetable splits a class by group ("" = everyone). */
+  group: string;
+  /** Teaching weeks the class runs in, as printed ("1-6, 8-12"); "" = every week. */
+  weeks: string;
   source: string;
 }
 
@@ -193,6 +197,10 @@ function findUnits(text: string, units: Unit[]): UnitHit[] {
   for (const m of text.matchAll(CODE_RE)) {
     const prefix = m[1].toUpperCase();
     if (NOT_UNIT_PREFIX.has(prefix)) continue;
+    // "(SW101)" in brackets is a room, not a unit (unless it's one of your units).
+    const before = text.slice(0, m.index).trimEnd();
+    const after = text.slice((m.index ?? 0) + m[0].length).trimStart();
+    if (before.endsWith("(") && after.startsWith(")") && !units.some((u) => normCode(u.code) === normCode(prettyCode(m[1], m[2])))) continue;
     // Lowercase prefixes are only trusted when they match a known unit.
     const code = prettyCode(m[1], m[2]);
     const known = units.find((u) => normCode(u.code) === normCode(code));
@@ -201,9 +209,10 @@ function findUnits(text: string, units: Unit[]): UnitHit[] {
     seen.add(normCode(code));
     hits.push({ code: known?.code ?? code, unitId: known?.id ?? null, name: known?.name ?? "", match: m[0] });
   }
-  // Timetables that only print unit names, no codes.
+  // Timetables that only print unit names, no codes. Never match headings ("BSc. Software Engineering 2.2").
   const lower = text.toLowerCase();
-  for (const u of units) {
+  const heading = /\b(?:b\.?\s?sc|bachelor|diploma|degree|programme|timetable|department|faculty|school\s+of|university|college|semester|year\s*\d)\b/i.test(text);
+  for (const u of heading ? [] : units) {
     if (u.name.length >= 4 && lower.includes(u.name.toLowerCase()) && !hits.some((h) => h.unitId === u.id)) {
       hits.push({ code: u.code, unitId: u.id, name: u.name, match: u.name });
     }
@@ -241,7 +250,10 @@ function strip(text: string, parts: string[]) {
   return out;
 }
 
-const LECTURER_RE = /\b(?:Dr|Prof|Professor|Mr|Mrs|Ms|Miss|Madam|Mdm|Eng)\.?\s+(?:[A-Z]\.\s*)*[A-Z](?:[a-z'’-]+|\b)(?:\s+(?:[A-Z]\.\s*)*[A-Z][a-z'’-]+){0,2}/;
+const TITLES = "Dr|Prof|Professor|Mr|Mrs|Ms|Miss|Madam|Mdm|Eng|Tech|Rev|Fr|Sr|Pastor|Bishop|Imam|Sheikh|Mx|Hon";
+const LECTURER_RE = new RegExp(
+  `\\b(?:(?:${TITLES})\\.?\\s+){1,2}(?:[A-Z]\\.\\s*)*[A-Z](?:[a-z'’-]+|\\b)(?:\\s+(?:[A-Z]\\.\\s*)*[A-Z][a-z'’-]+){0,2}(?:\\s+[A-Z]\\.(?=\\s|$))?`
+);
 const NOT_A_NAME = /^(?:Lab|Laboratory|Hall|Room|Computer|Complex|Theatre|Block|Online|Zoom|Lecture|Tutorial|Practical|Science|Main|Networking|Maths|Venue)$/;
 
 /** "Dr. Wanjiru Kamau" from a timetable cell (titles keep it from grabbing random capitalised words). */
@@ -534,6 +546,8 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
           end: time?.end ?? addMinutes("08:00", DEFAULT_CLASS_MINUTES),
           endGuessed: !time || !!time.guessed,
           lecturer,
+          group: "",
+          weeks: "",
           code: hit.code,
           unitId: hit.unitId,
           name: name || hit.code,
@@ -554,7 +568,7 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
   const seen = new Set<string>();
   return out
     .filter((e) => {
-      const key = `${normCode(e.code)}|${e.day}|${e.start}`;
+      const key = `${normCode(e.code)}|${e.day}|${e.start}|${e.group}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -580,12 +594,21 @@ const SUBJECT_WORDS = new Set(
     "organisation methodology discrete calculus algebra research project practical lab tutorial lecture seminar security databases database " +
     "software hardware web mobile graphics intelligence learning operating computer computers digital logic ethics english french kiswahili " +
     "entrepreneurship accounting finance marketing history geography literature education health human resource resources environmental " +
+    "audit practice writing values knowledge innovation professionals concepts languages automata formal interaction administration " +
+    "requirements numerical linear probability seminar attachment industrial programme program commerce leadership integrity foundations " +
     "and of for to in the & i ii iii iv"
   ).split(" ")
 );
 
-/** "Erick Sika", "R Ombasa", "R Mutura/P Mumo": capitalised names that aren't subject words or rooms. */
-function personLike(text: string): boolean {
+/** A word shaped like a name: capitalised, not a subject/room word, no "-tion"/"-ology"-style ending. */
+const nameWord = (w: string) =>
+  /^(?:[A-Z][a-z'’-]+|[A-Z]\.?)$/.test(w) &&
+  !SUBJECT_WORDS.has(w.toLowerCase()) &&
+  !NOT_A_NAME.test(w) &&
+  !/(?:tion|sion|ment|ics|ity|ing|ence|ance|ogy|ism|ship|ness|ure|ical|ive|ies)$/.test(w);
+
+/** "Erick Sika", "R Ombasa", "Kamau J.", "R Mutura/P Mumo"; with allowSingle also a bare surname ("Wanjala"). */
+function personLike(text: string, allowSingle = false): boolean {
   const t = text.trim();
   if (/[/&,]/.test(t)) {
     const parts = t.split(/\s*[/&,]\s*/).filter(Boolean);
@@ -593,8 +616,40 @@ function personLike(text: string): boolean {
   }
   if (!t || t.length > 40 || /\d/.test(t)) return false;
   const words = t.split(/\s+/);
-  if (words.length < 2 || words.length > 4) return false;
-  return words.every((w) => /^(?:[A-Z][a-z'’-]+|[A-Z]\.?)$/.test(w) && !SUBJECT_WORDS.has(w.toLowerCase()) && !NOT_A_NAME.test(w));
+  if (words.length > 4 || words.length < (allowSingle ? 1 : 2)) return false;
+  if (words.length === 1 && (words[0].length < 3 || /\.$/.test(words[0]))) return false;
+  return words.every(nameWord);
+}
+
+/** Who teaches when there's no name yet: "Tutorial Fellow", "Graduate Assistant", "TBA"… */
+const STAFF_ROLE = /^(?:tutorial\s+fellow|graduate\s+assistant|teaching\s+assistant|lab(?:oratory)?\s+technician|technician|demonstrator|part[-\s]?time\s+lecturer|visiting\s+lecturer|tba|tbc|to\s+be\s+(?:announced|confirmed))$/i;
+
+/** "Mr. Kirui / Ms. Faith Jepchumba", "Dr. A & Mr. B": several lecturers on one line, kept whole. */
+function lecturerFromLine(text: string): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (/[/&]/.test(t)) {
+    const parts = t.split(/\s*[/&]\s*/).filter(Boolean);
+    if (parts.length > 1 && parts.every((p) => !!findLecturer(p) || personLike(p))) return t;
+  }
+  return findLecturer(t) || t;
+}
+
+/* ---- groups: "GRP A: …", "OOP II - Grp A", "BIT A Ladies" ---- */
+const GROUP_PREFIX = /^\s*(?:GRP|GROUP)\.?\s*([A-Z0-9]{1,2})\s*[:\-–—.)]\s*/i;
+const GROUP_SUFFIX = /\s*(?:[-–—,(]\s*)?\b(?:GRP|GROUP)\.?\s*([A-Z0-9]{1,2})\b\)?\s*$/i;
+const GENDER_GROUP = /\b(?:[A-Z]{2,5}\s+[A-Z]\s+)?(Ladies|Gents|Men|Women|Boys|Girls)\b/;
+const groupLabel = (g: string) => (/^[A-Z0-9]{1,2}$/i.test(g) ? `Group ${g.toUpperCase()}` : g.charAt(0).toUpperCase() + g.slice(1).toLowerCase());
+
+/** Clean a unit name but keep brackets and commas ("Programming II (Java)", "Leadership, Ethics…"). */
+function cleanName(text: string) {
+  return text
+    .replace(/\(\s*(?:evening|morning|afternoon|weekend|day|night)(?:\s+(?:class|session))?\s*\)/gi, " ")
+    .replace(KIND_WORDS, " ")
+    .replace(/\(\s*\)|\[\s*\]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,)])/g, "$1")
+    .replace(/^[\s:.\-–,]+|[\s:.\-–,(]+$/g, "")
+    .trim();
 }
 
 /** Room-ish text: "ADB202", "PF2L6", "LAB 4", "ADB LAB", "LH 2", "Hall B", "Venue: …". */
@@ -621,6 +676,8 @@ interface CodeLine {
 function codeAtStart(text: string, units: Unit[]): CodeLine | null {
   const m = CODE_START.exec(text);
   if (!m) return null;
+  // "(SW101)" is a room in brackets, not a unit.
+  if (/^\s*\(/.test(text) && /^\s*\([^)]*\)\s*$/.test(text.slice(0, text.indexOf(m[2]) + m[2].length + 2)) && !units.some((u) => normCode(u.code) === normCode(prettyCode(m[1], m[2])))) return null;
   if (NOT_UNIT_PREFIX.has(m[1].toUpperCase())) return null;
   const code = prettyCode(m[1], m[2]);
   const known = units.find((u) => normCode(u.code) === normCode(code));
@@ -648,6 +705,7 @@ export interface CellClass {
   kind: SlotKind;
   time: TimeRange | null;
   day: DayIndex | null;
+  group: string;
 }
 
 const isTimeOrDayLine = (t: string) => {
@@ -657,31 +715,55 @@ const isTimeOrDayLine = (t: string) => {
 
 /** Read one table cell (a class box) into its class(es). */
 export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]): CellClass[] {
-  const L = lines.map((l) => ({ text: l.text.replace(/\s+/g, " ").trim(), bold: l.bold })).filter((l) => l.text);
-  if (!L.length) return [];
-  const boldUseful = L.some((l) => l.bold) && !L.every((l) => l.bold);
-  const whole = L.map((l) => l.text).join("\n");
+  // Pull group labels off the lines first: "GRP A: SEN 2203" → group A; "BIT A Ladies Language Lab" → Ladies.
+  const lineGroup: string[] = [];
+  const L = lines
+    .map((l) => ({ text: l.text.replace(/\s+/g, " ").trim(), bold: l.bold }))
+    .filter((l) => l.text)
+    .map((l, i) => {
+      let text = l.text;
+      const gp = GROUP_PREFIX.exec(text);
+      if (gp) {
+        lineGroup[i] = groupLabel(gp[1]);
+        text = text.slice(gp[0].length);
+      }
+      const gg = GENDER_GROUP.exec(text);
+      if (gg) {
+        lineGroup[i] = lineGroup[i] ?? groupLabel(gg[1]);
+        text = clean(text.replace(gg[0], " ")) || "";
+      }
+      return { text, bold: l.bold, grouped: !!gp };
+    });
+  const Lf = L.filter((l) => l.text);
+  if (!Lf.length) return [];
+  const boldUseful = Lf.some((l) => l.bold) && !Lf.every((l) => l.bold);
+  const whole = Lf.map((l) => l.text).join("\n");
+  const nameLike = (t?: string) => !!t && /[a-z]{3,}/.test(t) && !personLike(t) && !roomLike(t) && !codeAtStart(t, units) && !findLecturer(t);
 
-  const starts: (CodeLine & { i: number })[] = [];
+  const starts: (CodeLine & { i: number; group: string })[] = [];
   L.forEach((l, i) => {
+    if (!l.text) return;
     const c = codeAtStart(l.text, units);
     if (!c) return;
-    if (boldUseful && l.bold && i > 0 && !c.unitId) return; // bold line further down = the venue
-    if (c.bare && i > 0 && !c.unitId) return; // a lone "ADB202" under a class = the venue
-    if (!c.strong && i > 0) return;
-    starts.push({ ...c, i });
+    // A code line further down is a venue ("ADB202" under a class), unless it starts a second class:
+    // it carries a group label, or the next line reads like a unit name.
+    const nextText = L.slice(i + 1).find((x) => x.text)?.text;
+    const startsClass = l.grouped || !!c.unitId || nameLike(nextText) || (!c.bare && c.strong && !(boldUseful && l.bold));
+    if (i > 0 && !startsClass) return;
+    starts.push({ ...c, i, group: lineGroup[i] ?? "" });
   });
 
   // Codes not at the start of a line, or timetables that only print unit names: inline reading.
   if (!starts.length) {
     const hits = findUnits(whole.replace(/\n/g, " "), units).filter((h) => !roomLike(h.match) || !!h.unitId);
-    return hits.map((h) => inlineClass(whole.replace(/\n/g, " "), h, hits, units));
+    return hits.map((h) => ({ ...inlineClass(whole.replace(/\n/g, " "), h, hits, units), group: lineGroup.find(Boolean) ?? "" }));
   }
 
   return starts.map((s, k) => {
     const end = k + 1 < starts.length ? starts[k + 1].i : L.length;
-    const body = L.slice(s.i + 1, end).filter((l) => !isTimeOrDayLine(l.text));
+    const body = L.slice(s.i + 1, end).filter((l) => l.text && !isTimeOrDayLine(l.text));
     const blockText = L.slice(s.i, end).map((l) => l.text).join(" ");
+    const blockGroup = s.group || lineGroup.slice(s.i, end).find(Boolean) || "";
     // A one-line box carries everything on that line; in a multi-line box the first line is just code + name.
     const first = body.length ? nameLineOnly(s.rest) : splitInline(s.rest);
 
@@ -693,7 +775,7 @@ export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]
         break;
       }
     }
-    let lectIdx = body.findIndex((l, j) => j !== venueIdx && !!findLecturer(l.text));
+    let lectIdx = body.findIndex((l, j) => j !== venueIdx && (!!findLecturer(l.text) || STAFF_ROLE.test(l.text)));
     if (lectIdx < 0) {
       // No title ("Erick Sika", "R Ombasa"): a person-looking line just above or just below the venue,
       // or the last line.
@@ -701,6 +783,8 @@ export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]
       // When the code line carries no name ("HED 2101" alone), the first line below it is the name.
       const firstPossible = s.rest || s.knownName ? 0 : 1;
       lectIdx = cands.find((j) => j >= firstPossible && j < body.length && personLike(body[j].text)) ?? -1;
+      // A bare surname ("Wanjala") right above the venue, after at least one name line.
+      if (lectIdx < 0 && venueIdx >= 1 && venueIdx - 1 >= Math.max(firstPossible, 1) && personLike(body[venueIdx - 1].text, true)) lectIdx = venueIdx - 1;
     }
     // Lecturer printed last with no recognisable room after it: the line just above is the venue
     // ("Computing Fundamentals / STM F1 02 / R Ombasa").
@@ -713,21 +797,27 @@ export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]
       const last = nameParts[nameParts.length - 1];
       const venueLine = body[venueIdx].text.trim();
       // "Economics STM-B" + "F2-01", or "Gents STM" + "B F5 05" (the room name was wrapped).
-      const m = /\s([A-Z]{2,6}-[A-Z0-9]{1,3})$/.exec(last) ?? (/^[A-Z]\s/.test(venueLine) ? /\s([A-Z]{2,6})$/.exec(last) : null);
+      const m = /(?:^|\s)([A-Z]{2,6}-[A-Z0-9]{1,3})$/.exec(last) ?? (/^[A-Z]\s/.test(venueLine) ? /(?:^|\s)([A-Z]{2,6})$/.exec(last) : null);
       if (m) {
         nameParts[nameParts.length - 1] = last.slice(0, m.index);
         venuePrefix = m[1] + " ";
       }
     }
-    const lecturer = lectIdx >= 0 ? findLecturer(body[lectIdx].text) || body[lectIdx].text.replace(/\s+/g, " ").trim() : first.lecturer;
-    let venue = noPlaceholder(venueIdx >= 0 ? venuePrefix + clean(body[venueIdx].text.replace(/^venue\s*[:-]\s*/i, "")) : first.venue);
+    const lecturer = noPlaceholder(lectIdx >= 0 ? lecturerFromLine(body[lectIdx].text) : first.lecturer);
+    // "Mr. Rotich SW101": a room printed on the lecturer's line.
+    let inlineRoom = "";
+    if (venueIdx < 0 && lectIdx >= 0) {
+      const restOfLine = clean(body[lectIdx].text.replace(lecturer, " "));
+      if (restOfLine && (roomLike(restOfLine) || weakVenue(restOfLine))) inlineRoom = restOfLine;
+    }
+    let venue = noPlaceholder(venueIdx >= 0 ? venuePrefix + clean(body[venueIdx].text.replace(/^venue\s*[:-]\s*/i, "")) : inlineRoom || first.venue);
     const link = URL_RE.exec(blockText)?.[0] ?? "";
     const online = !!link || ONLINE_RE.test(venue) || ONLINE_RE.test(blockText);
     if (online) venue = "";
     return {
       code: s.code,
       unitId: s.unitId,
-      name: clean(nameParts.join(" ").replace(KIND_WORDS, " ")) || s.code,
+      name: cleanName(nameParts.join(" ").replace(GROUP_SUFFIX, "")) || s.code,
       lecturer,
       venue,
       mode: online ? "online" : "physical",
@@ -736,6 +826,7 @@ export function readCell(lines: { text: string; bold: boolean }[], units: Unit[]
       kind: kindOf([s.rest, ...body.filter((_, j) => j !== venueIdx && j !== lectIdx).map((l) => l.text)].join(" ")),
       time: findTimeRange(blockText),
       day: findDay(L.slice(s.i, end).filter((l) => isDayOnly(l.text)).map((l) => l.text).join(" ")),
+      group: blockGroup || (GROUP_SUFFIX.exec(nameParts.join(" "))?.[1] ? groupLabel(GROUP_SUFFIX.exec(nameParts.join(" "))![1]) : ""),
     };
   });
 }
@@ -749,7 +840,7 @@ function nameLineOnly(text: string): { name: string; lecturer: string; venue: st
   return { name: clean(rest), lecturer, venue: "" };
 }
 
-const NOT_A_CLASS = /\b(?:lunch|break|tea|recess|free|chapel|devotion|prayers?|no\s+class(?:es)?|reserved)\b/i;
+const NOT_A_CLASS = /\b(?:lunch|break|tea|recess|free|chapel|devotion|prayers?|no\s+class(?:es)?|reserved|cats?|make-?ups?|exams?|examinations?|revision|assembly)\b/i;
 const OPTIONAL_ACTIVITY = /\b(?:sports?|clubs?|games|societ(?:y|ies)|co-?curricular)\b/i;
 
 /** A class box with no unit code: make a stand-in code from its name ("Maisha Program 1" → "MAISHA 1"). */
@@ -822,6 +913,7 @@ function inlineClass(text: string, hit: UnitHit, hits: UnitHit[], units: Unit[])
     kind: kindOf(parts.venue ? strip(text, [parts.venue]) : text),
     time: findTimeRange(text),
     day: null,
+    group: "",
   };
 }
 
@@ -836,8 +928,37 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
   const timeOf = (t: string): Slot | null => {
     const r = findTimeRange(t);
     if (r && t.length < 40) return { start: r.start, end: r.end };
+    // In a time column/row, bare hours are times too: "8–9", "1–2", "12–1 pm".
+    const b = /^\s*(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*(a\.?m\.?|p\.?m\.?)?\s*$/i.exec(t);
+    if (b) {
+      const s0 = Number(b[1]);
+      const e0 = Number(b[2]);
+      if (s0 <= 24 && e0 <= 24) {
+        const pm = !!b[3] && /^p/i.test(b[3]);
+        let e = b[3] ? (pm ? (e0 === 12 ? 12 : e0 + 12) : e0 === 12 ? 0 : e0) : guessDaytime(e0);
+        const st = pm && s0 % 12 <= e0 % 12 && s0 !== 12 ? s0 + 12 : b[3] ? s0 : guessDaytime(s0);
+        if (st === 12 && e < 12) e += 12;
+        if (e <= st) e += 12;
+        if (st <= 23 && e <= 24) return { start: hhmm(st, 0), end: hhmm(Math.min(e, 23), e > 23 ? 59 : 0) };
+      }
+    }
     const s = t.length < 16 ? findSingleTime(t) : null;
     return s ? { start: s, end: null } : null;
+  };
+  /** Labels down a column / across a row only go forwards in time: fix "1–2" read too early. */
+  const monotonic = (labels: Map<number, Slot>) => {
+    let prev = -1;
+    for (const k of [...labels.keys()].sort((a, b) => a - b)) {
+      const v = labels.get(k)!;
+      let st = Number(v.start.slice(0, 2));
+      let en = v.end ? Number(v.end.slice(0, 2)) : null;
+      while (st < prev && st + 12 <= 23) {
+        st += 12;
+        if (en !== null) en += 12;
+      }
+      if (st !== Number(v.start.slice(0, 2))) labels.set(k, { start: hhmm(st, Number(v.start.slice(3))), end: en === null ? null : hhmm(Math.min(en, 23), Number(v.end!.slice(3))) });
+      prev = st;
+    }
   };
 
   // Find the header row (days or times across) and header column (times or days down).
@@ -863,6 +984,8 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
           if (s) rowTime.set(r, s);
         }
       }
+      monotonic(rowTime);
+      monotonic(colTime);
       const timeMajor = colDay.size >= 2 && rowTime.size >= 2;
       const dayMajor = rowDay.size >= 2 && colTime.size >= 2;
       if (!timeMajor && !dayMajor) continue;
@@ -939,6 +1062,8 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
             mode: k.mode,
             link: k.link,
             lecturer: k.lecturer,
+            group: k.group,
+            weeks: "",
             source,
           });
         }
@@ -953,32 +1078,45 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
     for (let c = 0; c < table.cols; c++) {
       const t = textAt(hr, c).toLowerCase();
       if (/^day/.test(t)) roles.set(c, "day");
+      else if (/^(?:start|from|begins?)/.test(t)) roles.set(c, "start");
+      else if (/^(?:end|finish|until|to$)/.test(t)) roles.set(c, "end");
       else if (/^(?:time|period|hours?)/.test(t)) roles.set(c, "time");
+      else if (/^weeks?|week\s*(?:no|numbers?)/.test(t)) roles.set(c, "weeks");
       else if (/venue|room|location|hall|class\s*room/.test(t)) roles.set(c, "venue");
-      else if (/lecturer|instructor|tutor|teacher|facilitator/.test(t)) roles.set(c, "lecturer");
+      else if (/lecturer|instructor|tutor|teacher|facilitator|staff/.test(t)) roles.set(c, "lecturer");
+      else if (/activity|type|session|class\s*type|mode/.test(t)) roles.set(c, "activity");
       else if (/(?:unit|course|subject|module)?\s*(?:name|title)/.test(t) && !/code/.test(t)) roles.set(c, "name");
       else if (/code|unit|course|subject|module/.test(t)) roles.set(c, "unit");
     }
     const has = (role: string) => [...roles.values()].includes(role);
-    if (!has("day") || !has("time") || !(has("unit") || has("name"))) continue;
+    if (!has("day") || !(has("time") || has("start")) || !(has("unit") || has("name"))) continue;
     const col = (role: string) => [...roles.entries()].find(([, v]) => v === role)?.[0] ?? -1;
     const out: ParsedRow[] = [];
     let carryDay: DayIndex | null = null;
     for (let r = hr + 1; r < table.rows; r++) {
       const day: DayIndex | null = findDay(textAt(r, col("day"))) ?? carryDay;
       carryDay = day;
-      const tt = textAt(r, col("time"));
-      const tr = findTimeRange(tt);
-      const single = !tr ? findSingleTime(tt) : null;
-      const time = tr ?? (single ? { start: single, end: addMinutes(single, DEFAULT_CLASS_MINUTES), guessed: true } : null);
+      let time: (TimeRange & { guessed?: boolean }) | null = null;
+      if (has("start")) {
+        const st = findSingleTime(textAt(r, col("start"))) ?? findTimeRange(textAt(r, col("start")))?.start ?? null;
+        const en = col("end") >= 0 ? findSingleTime(textAt(r, col("end"))) ?? findTimeRange(textAt(r, col("end")))?.end ?? null : null;
+        if (st) time = en && en > st ? { start: st, end: en } : { start: st, end: addMinutes(st, DEFAULT_CLASS_MINUTES), guessed: true };
+      } else {
+        const tt = textAt(r, col("time"));
+        const tr = findTimeRange(tt);
+        const single = !tr ? findSingleTime(tt) : null;
+        time = tr ?? (single ? { start: single, end: addMinutes(single, DEFAULT_CLASS_MINUTES), guessed: true } : null);
+      }
       const unitCell = col("unit") >= 0 ? at(r, col("unit")) : col("name") >= 0 ? at(r, col("name")) : undefined;
       if (!unitCell) continue;
       const nameCol = col("name") >= 0 && col("name") !== col("unit") ? textAt(r, col("name")) : "";
+      const activity = col("activity") >= 0 ? textAt(r, col("activity")) : "";
       const classes = readCell(unitCell.lines.map((l) => ({ ...l, bold: false })), units);
       for (const k of classes) {
         const venueText = col("venue") >= 0 ? textAt(r, col("venue")) : "";
         const venueClean = noPlaceholder(venueText);
         const online = !!k.link || k.mode === "online" || ONLINE_RE.test(venueClean);
+        const groupMatch = GROUP_SUFFIX.exec(activity) ?? GROUP_SUFFIX.exec(nameCol);
         out.push({
           id: uid(),
           include: day !== null && !!time,
@@ -988,12 +1126,14 @@ export function parseTable(table: Table, units: Unit[]): ParsedRow[] | null {
           endGuessed: !time || !!time.guessed,
           code: k.code,
           unitId: k.unitId,
-          name: k.unitId ? k.name : nameCol || k.name,
+          name: k.unitId ? k.name : cleanName((nameCol || k.name).replace(GROUP_SUFFIX, "")),
           venue: online ? "" : venueClean || k.venue,
-          kind: kindOf(`${cellText(unitCell)} ${nameCol}`),
+          kind: kindOf(`${activity} ${cellText(unitCell)} ${nameCol}`),
           mode: online ? "online" : "physical",
           link: k.link || (URL_RE.exec(venueText)?.[0] ?? ""),
-          lecturer: (col("lecturer") >= 0 ? textAt(r, col("lecturer")) : "") || k.lecturer,
+          lecturer: noPlaceholder((col("lecturer") >= 0 ? textAt(r, col("lecturer")) : "") || k.lecturer),
+          group: groupMatch ? groupLabel(groupMatch[1]) : k.group,
+          weeks: col("weeks") >= 0 ? textAt(r, col("weeks")).replace(/\s+/g, " ").trim() : "",
           source: Array.from({ length: table.cols }, (_, c) => textAt(r, c)).join(" | "),
         });
       }
@@ -1015,7 +1155,7 @@ export function dedupeRows(rows: ParsedRow[]): ParsedRow[] {
   const seen = new Set<string>();
   return rows
     .filter((e) => {
-      const key = `${normCode(e.code)}|${e.day}|${e.start}`;
+      const key = `${normCode(e.code)}|${e.day}|${e.start}|${e.group}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -1030,12 +1170,17 @@ export function dedupeRows(rows: ParsedRow[]): ParsedRow[] {
 export function unitNameFrom(names: string[]): string {
   const list = names.map((n) => n.trim()).filter(Boolean);
   if (!list.length) return "";
-  if (list.every((n) => n === list[0])) return list[0];
+  const norm = (n: string) => n.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  if (list.every((n) => norm(n) === norm(list[0]))) return list.reduce((a, b) => (norm(b) === b.toLowerCase() && b.length <= a.length ? b : a), list[0]);
+  // Names that differ only by a group label ("… ICS A Ladies" / "… ICS A Gents"): the shared words.
   const split = list.map((n) => n.split(/\s+/));
   const common: string[] = [];
   for (let i = 0; split.every((w) => i < w.length && w[i].toLowerCase() === split[0][i].toLowerCase()); i++) common.push(split[0][i]);
-  // Drop trailing group labels the names share ("ICS A" before "Ladies"/"Gents").
   while (common.length > 1 && /^(?:[A-Z]{1,4}|[A-Z]\d?)$/.test(common[common.length - 1])) common.pop();
   const prefix = common.join(" ").replace(/[\s(–-]+$/, "");
-  return prefix.length >= 4 ? prefix : list.reduce((a, b) => (b.length > a.length ? b : a));
+  if (prefix.length >= 4 && !list.some((n) => norm(n) === norm(prefix))) return prefix;
+  // Otherwise the most frequent name, then the longest (the full form over an abbreviation).
+  const count = new Map<string, number>();
+  list.forEach((n) => count.set(norm(n), (count.get(norm(n)) ?? 0) + 1));
+  return [...list].sort((a, b) => (count.get(norm(b)) ?? 0) - (count.get(norm(a)) ?? 0) || b.length - a.length)[0];
 }

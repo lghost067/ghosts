@@ -4,7 +4,7 @@
  *   npm run test:import                 # all fixtures in test/fixtures
  *   npm run test:import -- my-file.pdf  # also print what a file of your own produces (no checks)
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -16,7 +16,18 @@ import type { OpCodes } from "../lib/table";
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures");
 
-type Expect = { day: number; start: string; end: string; code: string; name?: string; lecturer?: string; venue?: string };
+type Expect = {
+  day: number;
+  start: string;
+  end: string;
+  code: string;
+  name?: string;
+  lecturer?: string;
+  venue?: string;
+  group?: string;
+  weeks?: string;
+  kind?: string;
+};
 const messy: Expect[] = JSON.parse(readFileSync(join(dir, "expected.json"), "utf8"));
 const v = (day: number, start: string, end: string, code: string, venue: string, name?: string): Expect => ({ day, start, end, code, venue, name });
 const CASES: { file: string; expect: Expect[] }[] = [
@@ -77,6 +88,12 @@ const CASES: { file: string; expect: Expect[] }[] = [
   },
 ];
 
+// Any fixture with a "<file>.expected.json" next to it is checked too (made with --save, then verified by hand).
+for (const f of readdirSync(dir)) {
+  if (!f.endsWith(".expected.json")) continue;
+  CASES.push({ file: f.replace(/\.expected\.json$/, ""), expect: JSON.parse(readFileSync(join(dir, f), "utf8")) });
+}
+
 async function extract(path: string): Promise<Extracted> {
   const data = new Uint8Array(readFileSync(path));
   if (path.toLowerCase().endsWith(".docx")) {
@@ -98,23 +115,23 @@ async function readAll(path: string): Promise<ParsedRow[]> {
 const read = async (path: string) => (await readAll(path)).filter((r) => r.include);
 
 const show = (rows: ParsedRow[]) =>
-  console.table(rows.map((r) => ({ day: r.day, start: r.start, end: r.end, code: r.code, name: r.name, lecturer: r.lecturer, venue: r.venue, mode: r.mode })));
+  console.table(rows.map((r) => ({ day: r.day, start: r.start, end: r.end, code: r.code, name: r.name, lecturer: r.lecturer, venue: r.venue, mode: r.mode, kind: r.kind, group: r.group, weeks: r.weeks })));
 
 let failed = 0;
 for (const c of CASES) {
   const rows = await read(join(dir, c.file));
   const problems: string[] = [];
   for (const e of c.expect) {
-    const got = rows.find((r) => r.code === e.code && r.day === e.day && r.start === e.start);
+    const got = rows.find((r) => r.code === e.code && r.day === e.day && r.start === e.start && (e.group === undefined || r.group === e.group));
     if (!got) {
       problems.push(`missing ${e.code} day ${e.day} ${e.start}`);
       continue;
     }
-    for (const k of ["end", "name", "lecturer", "venue"] as const) {
+    for (const k of ["end", "name", "lecturer", "venue", "group", "weeks", "kind"] as const) {
       if (e[k] !== undefined && got[k] !== e[k]) problems.push(`${e.code}: ${k} "${got[k]}" ≠ "${e[k]}"`);
     }
   }
-  const extra = rows.filter((r) => !c.expect.some((e) => r.code === e.code && r.day === e.day && r.start === e.start));
+  const extra = rows.filter((r) => !c.expect.some((e) => r.code === e.code && r.day === e.day && r.start === e.start && (e.group === undefined || r.group === e.group)));
   for (const r of extra) problems.push(`unexpected class ${r.code} day ${r.day} ${r.start} ("${r.name}")`);
   if (problems.length) {
     failed++;
@@ -133,7 +150,21 @@ for (const c of CASES) {
   } else console.log("✓ stacked-day-major.pdf — SPORTS/CLUBS listed, unticked");
 }
 
-for (const extra of process.argv.slice(2)) {
+// --save fixture.pdf: write its expected answers from the current output (check them by hand!).
+const args = process.argv.slice(2);
+if (args[0] === "--save") {
+  for (const f of args.slice(1)) {
+    const rows = await read(f);
+    const expect = rows.map(({ day, start, end, code, name, lecturer, venue, group, weeks, kind }) => ({ day: day!, start, end, code, name, lecturer, venue, group, weeks, kind }));
+    const out = join(dir, `${basename(f)}.expected.json`);
+    if (!existsSync(join(dir, basename(f)))) throw new Error(`${basename(f)} must be in test/fixtures`);
+    writeFileSync(out, JSON.stringify(expect, null, 2) + "\n");
+    console.log(`saved ${expect.length} classes → ${basename(out)}`);
+  }
+  process.exit(0);
+}
+
+for (const extra of args) {
   console.log(`\n${basename(extra)} (no expectations, just showing the result):`);
   show(await read(extra));
 }
