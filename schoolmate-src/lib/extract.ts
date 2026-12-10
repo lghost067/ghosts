@@ -4,11 +4,26 @@
  * Client-side text extraction. Both libraries are loaded on demand, only in the browser,
  * so they never run during prerender and don't bloat the first page load.
  */
-import { findDay, findTimeRange, hasUnitCode, SPAN, splitLine, type Grid } from "./parser";
+import { findDay, findTimeRange, hasUnitCode, splitLine, type Grid } from "./parser";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { cellText, segmentsFromOps, tableFromHtml, tablesFromSegments, type OpCodes, type Table, type TextPiece } from "./table";
 
 export interface Extracted {
+  /** Real tables rebuilt from PDF borders / Word tables (read box by box). */
+  tables: Table[];
+  /** Everything else (and borderless timetables), for the line-based reader. */
   grid: Grid;
   text: string; // human-readable dump for the "raw text" panel
+}
+
+function dumpTable(t: Table) {
+  const lines: string[] = [];
+  for (const c of t.cells) {
+    if (!c.lines.length) continue;
+    const span = (a: number, b: number) => (a === b ? `${a + 1}` : `${a + 1}–${b + 1}`);
+    lines.push(`[row ${span(c.r0, c.r1)}, col ${span(c.c0, c.c1)}] ${cellText(c).replace(/\n/g, " / ")}`);
+  }
+  return lines.join("\n");
 }
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
@@ -68,22 +83,48 @@ const isHeaderCell = (t: string) => (findDay(t) !== null && t.length <= 12) || (
 export async function extractPdf(file: File): Promise<Extracted> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = `${BASE_PATH}/pdf.worker.min.js`;
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-  const doc = await task.promise;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), fontExtraProperties: true });
+  try {
+    return await extractPdfDocument(await task.promise, pdfjs.OPS as unknown as OpCodes);
+  } finally {
+    await task.destroy();
+  }
+}
 
+/** Works on any pdf.js document (the browser build here, the Node build in the import tests). */
+export async function extractPdfDocument(doc: PDFDocumentProxy, OPS: OpCodes): Promise<Extracted> {
+  const tables: Table[] = [];
   const grid: Grid = [];
   const textLines: string[] = [];
   let anchors: number[] | null = null; // x-centres of header columns, reused across pages
 
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);
+    // Drawing ops first: that also loads the fonts, so we can tell which text is bold.
+    const opList = await page.getOperatorList();
     const content = await page.getTextContent();
-    const items: Item[] = [];
+    const pieces: TextPiece[] = [];
     for (const raw of content.items) {
       if (!("str" in raw) || !raw.str.trim()) continue;
       const [, , , d, x, y] = raw.transform as number[];
-      items.push({ str: raw.str, x, y, w: raw.width, h: Math.abs(raw.height || d) || 10 });
+      let bold = false;
+      try {
+        const font = page.commonObjs.has(raw.fontName) ? (page.commonObjs.get(raw.fontName) as { name?: string; bold?: boolean } | null) : null;
+        bold = !!font?.bold || /bold|black|heavy|semibold|demi/i.test(font?.name ?? "");
+      } catch {
+        /* font not loaded: no bold info */
+      }
+      pieces.push({ str: raw.str, x, y, w: raw.width, h: Math.abs(raw.height || d) || 10, bold });
     }
+
+    // Rebuild real tables from the drawn borders (handles boxes merged across several rows).
+    const segments = segmentsFromOps(opList.fnArray, opList.argsArray as unknown[][], OPS);
+    const found = tablesFromSegments(segments, pieces);
+    for (const t of found.tables) {
+      tables.push(t);
+      textLines.push(dumpTable(t), "");
+    }
+    const items: Item[] = found.outside.map(({ str, x, y, w, h }) => ({ str, x, y, w, h }));
 
     // A "band" is one logical table row: a timetable cell often spans several text lines
     // (code, then venue), with the time label vertically centred between them.
@@ -133,7 +174,8 @@ export async function extractPdf(file: File): Promise<Extracted> {
             }
           });
         }
-        const glue = row[col] && it.x - lastX1[col] > it.h * 0.15 ? " " : "";
+        // Space between words; also when a word ends and a capitalised one starts ("computing Mr.").
+        const glue = row[col] && (it.x - lastX1[col] > it.h * 0.15 || (/[a-z]$/.test(row[col]) && /^[A-Z]/.test(it.str))) ? " " : "";
         row[col] += glue + it.str;
         lastX1[col] = it.x + it.w;
       }
@@ -154,8 +196,7 @@ export async function extractPdf(file: File): Promise<Extracted> {
     flush();
     textLines.push("");
   }
-  await task.destroy();
-  return { grid, text: textLines.join("\n").trim() };
+  return { tables, grid, text: textLines.join("\n").trim() };
 }
 
 /* ------------------------------------------------------------------ DOCX */
@@ -164,33 +205,22 @@ export async function extractDocx(file: File): Promise<Extracted> {
   const mammoth = (await import("mammoth")).default ?? (await import("mammoth"));
   const arrayBuffer = await file.arrayBuffer();
   const { value: html } = await mammoth.convertToHtml({ arrayBuffer });
-  const dom = new DOMParser().parseFromString(html, "text/html");
+  return extractDocxHtml(new DOMParser().parseFromString(html, "text/html"));
+}
 
+/** Word → HTML (mammoth) → tables + loose paragraphs. Takes a parsed document so tests can use any DOM. */
+export function extractDocxHtml(dom: Document): Extracted {
   const grid: Grid = [];
+  const tables: Table[] = [];
   const textLines: string[] = [];
-
-  const cellText = (el: Element) =>
-    Array.from(el.querySelectorAll("p")).length
-      ? Array.from(el.querySelectorAll("p"))
-          .map((p) => p.textContent?.trim() ?? "")
-          .filter(Boolean)
-          .join("\n")
-      : (el.textContent ?? "").trim();
 
   const walk = (node: Element) => {
     for (const el of Array.from(node.children)) {
       if (el.tagName === "TABLE") {
-        for (const tr of Array.from(el.querySelectorAll("tr"))) {
-          const row: string[] = [];
-          for (const td of Array.from(tr.children)) {
-            row.push(cellText(td));
-            const span = Number(td.getAttribute("colspan") || 1);
-            for (let i = 1; i < span; i++) row.push(SPAN);
-          }
-          grid.push(row);
-          textLines.push(row.filter((c) => c !== SPAN).map((c) => c.replace(/\n/g, " / ")).join("  |  "));
-        }
-        textLines.push("");
+        // Keep the real table (merged cells, bold) for the box-by-box reader.
+        const t = tableFromHtml(el as HTMLTableElement);
+        tables.push(t);
+        textLines.push(dumpTable(t), "");
       } else if (/^(P|H\d|LI)$/.test(el.tagName)) {
         const t = (el.textContent ?? "").trim();
         if (t) {
@@ -203,7 +233,7 @@ export async function extractDocx(file: File): Promise<Extracted> {
     }
   };
   walk(dom.body);
-  return { grid, text: textLines.join("\n").trim() };
+  return { tables, grid, text: textLines.join("\n").trim() };
 }
 
 export async function extractFile(file: File): Promise<Extracted> {
@@ -213,7 +243,7 @@ export async function extractFile(file: File): Promise<Extracted> {
   if (name.endsWith(".txt") || name.endsWith(".csv") || file.type.startsWith("text/")) {
     const text = await file.text();
     const { textToGrid } = await import("./parser");
-    return { grid: textToGrid(text), text };
+    return { tables: [], grid: textToGrid(text), text };
   }
   throw new Error("Unsupported file. Use a .pdf, .docx, .txt or .csv timetable.");
 }

@@ -1,6 +1,6 @@
-:HL["/ghosts/schoolmate/_next/static/chunks/1bd8zp-28hz2a.css","style"]
+:HL["/ghosts/schoolmate/_next/static/chunks/1_q2ybowx276k.css","style"]
 :HL["/ghosts/schoolmate/_next/static/media/GeistMono_Variable.p.2vtemngyy8z-u.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/ghosts/schoolmate/_next/static/media/Geist_Variable-s.p.43azbxi7zpibd.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"calendar","h":96,"c":"$Q2"}]]
-0:{"b":"2w9H9ThkqYF_JSp_DX3h9","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"lAGqpn6VB2I5QA7wZ1nwq","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

@@ -1,0 +1,74 @@
+[
+  {
+    "day": 0,
+    "start": "07:00",
+    "end": "10:00",
+    "code": "CSX 101",
+    "name": "Computer Org & Architecture",
+    "lecturer": "Dr Amani",
+    "venue": "LAB 4"
+  },
+  {
+    "day": 0,
+    "start": "13:00",
+    "end": "16:00",
+    "code": "CSX 102",
+    "name": "Discrete Structures",
+    "lecturer": "Mr. Baraka",
+    "venue": "ABC201"
+  },
+  {
+    "day": 1,
+    "start": "07:00",
+    "end": "10:00",
+    "code": "GEN 100",
+    "name": "Communication Skills",
+    "lecturer": "Dr. Chebet",
+    "venue": "ABC201"
+  },
+  {
+    "day": 1,
+    "start": "10:00",
+    "end": "13:00",
+    "code": "CSX 120",
+    "name": "Programming Methodology",
+    "lecturer": "Dr. Duma",
+    "venue": "ABC LAB"
+  },
+  {
+    "day": 1,
+    "start": "16:00",
+    "end": "19:00",
+    "code": "MTH 110",
+    "name": "Math Foundations for CS",
+    "lecturer": "Dr. Esho",
+    "venue": "XY3L10"
+  },
+  {
+    "day": 2,
+    "start": "10:00",
+    "end": "13:00",
+    "code": "CSX 110",
+    "name": "Fundamentals of computing",
+    "lecturer": "Mr. Faraji",
+    "venue": ""
+  },
+  {
+    "day": 4,
+    "start": "07:00",
+    "end": "10:00",
+    "code": "CSX 112",
+    "name": "Introduction to Electronics",
+    "lecturer": "Mr. Gitau",
+    "venue": "XY2L6"
+  },
+  {
+    "day": 4,
+    "start": "10:00",
+    "end": "13:00",
+    "code": "GEN 101",
+    "name": "Development Studies",
+    "lecturer": "Halima Juma",
+    "venue": "ABC201"
+  }
+]

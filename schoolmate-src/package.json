@@ -10,7 +10,8 @@
     "start": "npx serve out",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "pages": "node scripts/deploy-pages.mjs"
+    "pages": "node scripts/deploy-pages.mjs",
+    "test:import": "tsx scripts/test-import.mts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",
@@ -30,7 +31,9 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "linkedom": "^0.18.15",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

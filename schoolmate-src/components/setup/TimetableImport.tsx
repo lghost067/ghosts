@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { extractFile } from "@/lib/extract";
-import { addMinutes, DEFAULT_CLASS_MINUTES, normCode, parseGrid, parseText, type ParsedRow } from "@/lib/parser";
+import { addMinutes, DEFAULT_CLASS_MINUTES, dedupeRows, normCode, parseGrid, parseTables, parseText, type ParsedRow } from "@/lib/parser";
 import { SAMPLE_TIMETABLE_TEXT } from "@/lib/sample";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind, Unit } from "@/lib/types";
@@ -46,7 +46,8 @@ export function TimetableImport({ onNext }: { onNext?: () => void }) {
     try {
       const out = await extractFile(file);
       setRaw(out.text);
-      const parsed = parseGrid(out.grid, data.units);
+      // Real tables first (box by box), then any loose text outside them.
+      const parsed = dedupeRows([...parseTables(out.tables, data.units), ...parseGrid(out.grid, data.units)]);
       setRows(parsed);
       if (!parsed.length) setError("Couldn’t spot any classes in that file. If it’s a scanned image, paste the text instead — or check the raw text below.");
     } catch (e) {
@@ -418,6 +419,7 @@ function Review({
                 <Trash2 size={14} />
               </Button>
             </div>
+            {r.lecturer && <p className="-mt-1 mb-2 truncate pl-7 text-xs text-faint">👤 {r.lecturer}</p>}
             <div className="grid grid-cols-3 gap-2">
               <DaySelect value={r.day} onChange={(day) => patch(r.id, { day })} />
               <Input type="time" className="h-8" value={r.start} onChange={(e) => patch(r.id, { start: e.target.value })} />
