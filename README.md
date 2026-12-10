@@ -13,7 +13,7 @@ On phones it works like an app: the preview and timeline stay on screen while th
 
 ## 🎓 Also in this repo: Schoolmate
 
-A semester planner and 80% attendance skip calculator: **https://lghost067.github.io/ghosts/schoolmate/**
+A semester planner and attendance skip calculator: **https://lghost067.github.io/ghosts/schoolmate/**
 Source in [`schoolmate-src/`](schoolmate-src/), built site in `schoolmate/`.
 
 ## Run it yourself
