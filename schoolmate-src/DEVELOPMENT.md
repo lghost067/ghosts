@@ -1,0 +1,134 @@
+# Schoolmate: development handoff
+
+Everything a new session (or person) needs to keep working on Schoolmate without the old chat.
+User-facing docs live in [README.md](README.md).
+
+**Live:** https://lghost067.github.io/ghosts/schoolmate/
+
+## Repo layout
+
+```
+ghosts/                      ← repo root; GitHub Pages serves this root
+├── index.html, app.js…      ← GhostCut (separate video-editor app, don't touch)
+├── .nojekyll                ← required, or Pages hides Next's _next/ folder
+├── schoolmate/              ← BUILT static site (generated: never edit by hand)
+└── schoolmate-src/          ← Schoolmate source (this folder)
+```
+
+- **Deploying = pushing the built `schoolmate/` folder to the default branch `claude/hopeful-lamport-4obbou`.**
+  Pages deploys from that branch's root, and a run takes about a minute (watch the "pages build and deployment" action).
+- Work happens on a session branch, which is then pushed to the default branch to go live. Only do that when the work is
+  tested and the user wants it live.
+
+## Stack
+
+Next.js 16 (App Router, `output: "export"`, base path `/ghosts/schoolmate`) · React 19 · Tailwind v4 · lucide-react ·
+date-fns · pdfjs-dist 6 · mammoth · Firebase 13 (Auth + Firestore) · geist fonts.
+Everything runs in the browser. There is no server: data lives in localStorage, and optionally in Firestore when signed in.
+
+## Commands (run in `schoolmate-src/`)
+
+```bash
+npm install
+npm run dev               # http://localhost:3000 (local-only: no Firebase in dev)
+npm run typecheck         # tsc --noEmit
+npm run lint
+npm run test:import       # timetable reader: 14 fixtures must read exactly right
+npm run test:import -- some.pdf                       # also print what any file produces
+npx tsx scripts/test-import.mts --save test/fixtures/x.pdf   # record answers for a new fixture (then CHECK them)
+npm run pages             # production build → copies to ../schoolmate (then commit + push to deploy)
+```
+
+Deploy checklist: typecheck + lint + `test:import` green, then `npm run pages`, commit (source and `../schoolmate`),
+push the session branch, then `git push origin HEAD:claude/hopeful-lamport-4obbou`, and wait for the Pages action.
+
+**Firebase emulators** (to test accounts/sync locally; needs Java):
+```bash
+npx firebase-tools emulators:start --project demo-schoolmate --only auth,firestore
+NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
+```
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `lib/types.ts` | Data model: `AppData` (semester, units, timetable slots, exceptions, extras, breaks, absences, events, settings). |
+| `lib/store.ts` | localStorage store (`useData`, `update`, `setData`). `normalize()` fills defaults for old data and **keeps unknown fields** (so data from a newer version survives older clients). `onLocalChange` feeds sync. |
+| `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek`). Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
+| `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
+| `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events). |
+| `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
+| `lib/firebase-config.ts` | Reads `.env.production` (committed; web config is public by design). |
+| `lib/table.ts` | **Table rebuilder:** PDF border lines (stroked or thin filled rects) → real cells incl. merged ones, with lines in order and bold kept. Word tables via rowspan/colspan. |
+| `lib/extract.ts` | PDF (pdf.js) / DOCX (mammoth) → `{ tables, grid, text }`. `extractPdfDocument`/`extractDocxHtml` also run in Node for tests. |
+| `lib/parser.ts` | Timetable reader. `parseTables()` (rebuilt tables: time-major, day-major, list exports) with `readCell()` reading each box by line role; `parseGrid()`/`parseText()` = older line-based fallback for borderless/pasted text. |
+| `lib/sample.ts` | Sample semester (relative to today) + empty data. |
+| `components/` | `AppShell` (nav, account chip), `WeekView`/`MonthView`/`AgendaView`, `classes.tsx` (class sheet: skip, move/cancel/venue-online, meeting link, extra class form), `events.tsx`, `EventEditor`, `account.tsx`, `setup/*` (semester, breaks, units, timetable editor, **TimetableImport** review screen with group picker). |
+| `app/` | Routes: `/` Today, `/attendance`, `/calendar`, `/setup`, `/settings`, `/account`. |
+| `firebase/firestore.rules` | Each user reads/writes only their own doc. **Publish manually** in the Firebase console when changed. |
+| `scripts/test-import.mts`, `test/fixtures/` | Import tests. Fixtures use made-up names; answers are in `expected.json`, `*.expected.json` and inline cases. |
+
+## Rules and decisions already agreed with the user
+
+**Attendance maths**
+- Total classes = classes/week × teaching weeks (or exact calendar dates, chosen in Settings) − cancelled classes −
+  classes lost to breaks that don't extend the semester − weeks a class doesn't run in + extra classes.
+- Max skips = `floor(total × 20%)` for the 80% rule (the threshold is configurable).
+- **Things that don't count:** chapel, tea/lunch, free periods, CATs/make-up slots, exams and revision notes are never classes.
+  Sports/clubs are imported **unticked** (the user can tick them if a uni actually grades them).
+- **Breaks:** "push the semester end back" is **off by default** (help text: "Ignore if your school re-programmed the
+  calendar themselves"). Breaks that push the semester back pause the teaching-week count.
+- **Weeks:** `Slot.weeks` (blank = every week). Off-weeks are hidden and not counted.
+
+**Timetable import**
+- The user reviews everything before saving.
+- Classes with only a start time default to **3 hours** (there's a picker in review).
+- **Unit codes** only count when they look like one (`SCS113:`, a known unit, or a Unit/Code column). Never from a venue/lecturer
+  column, a bold venue line, a lone code under a class, or a room in brackets `(SW101)`. Headings never match units by name.
+- **Groups** ("GRP A:", "Lab - Group B", "Ladies/Gents") become separate tagged classes. Review asks "Which group are you in?"
+  (Not sure / each group / Other group) and unticks the classes that aren't yours.
+- **Setup order:** Semester & breaks → **Timetable** → Units → Deadlines (units are created from the timetable).
+- **Supported:** digital PDFs and Word files. **Out of scope:** images/OCR (rejected on purpose), and event schedules like welcome weeks.
+  Borderless *grids* with merged boxes are only partly supported. Borderless *lists* work.
+
+**Classes and deadlines**
+- One-off changes per date: move / cancel / venue-online / back to normal. Extra classes count even during breaks.
+- Online classes: **no Join link unless one was pasted** (paste the lecturer's whole message and the link is pulled out). Links are per class date.
+- CATs are sit-in or take-home (take-home has a due-date countdown and overdue state).
+
+**Accounts / sync**
+- Signed in: Google or email. Firebase project `schoolmate-6aee4`. Authorized domain `lghost067.github.io` is already added.
+- Sync rules: local edits mark the device "dirty". On sign-in, if both this device and the cloud changed, the user is asked
+  which to keep. Otherwise the newer copy wins. An older app version writing old-format data can't wipe
+  breaks/exceptions/extras (see `fromCloud`).
+- Sign out offers "remove my data from this device" for shared computers. Delete account removes the cloud doc too.
+
+**Privacy**
+- **Never commit real timetables** (they contain real names). Test them locally only. Fixtures must use made-up names.
+- The repo is public.
+
+## Testing approach
+
+- The `test:import` fixtures cover: a messy merged grid (PDF ×2, DOCX), days down the side, a list, a borderless list, the
+  Strathmore-style 3-row stacked layout, and 5 mocks (chapel/tea/lunch rows, bare-hour labels "8–9", a list export with
+  Start/End/Weeks, two groups sharing slots, Ladies/Gents).
+- Browser end-to-end checks were done with ad-hoc Playwright scripts (Chromium is preinstalled in the cloud container) and
+  **aren't committed yet**. A good next step is to turn the key flows into a committed Playwright suite: import, skips,
+  one-off changes, breaks, weeks, the group picker, sync with the emulators.
+- When adding a timetable layout: reproduce it as a made-up-names fixture, `--save` its answers, **check them against the
+  file by hand**, and keep all other fixtures green.
+
+## Status and ideas
+
+- GitHub issues: #1 (breaks) and #5 (timetable import) are done, and the user closes issues themselves after testing.
+  **Don't auto-close issues** (reference them in commits without "closes").
+- Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
+  Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
+- Ideas mentioned but not started: reminders before CATs/deadlines, a GPA tracker, "import as one-off events" for
+  orientation/welcome-week schedules, a committed browser test suite, an offline-install service worker.
+
+## Working with the user
+
+- Casual, Gen Z tone. They test on their phone and send screenshots. Ask for screenshots plus "what you expected".
+- When they say "don't change anything, let me show you", **only investigate**. Propose, then wait for "go".
+- Explain findings plainly, with tables of what's right and wrong. Be honest when a mock or file itself is wrong.
