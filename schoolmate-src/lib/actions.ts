@@ -1,6 +1,7 @@
 "use client";
 
-import type { Absence, SchoolEvent, Slot, Unit } from "./types";
+import { absenceKey, type Occurrence } from "./schedule";
+import type { Absence, Break, ClassException, ExtraClass, SchoolEvent, Slot, Unit } from "./types";
 import { getData, setData, update } from "./store";
 import { toISODate, uid } from "./utils";
 
@@ -26,12 +27,58 @@ export function removeAbsence(id: string) {
   update((d) => ({ absences: d.absences.filter((a) => a.id !== id) }));
 }
 
-/** Toggle "skipped" for one specific class occurrence (slot on a date). */
-export function toggleSlotSkip(slot: Slot, date: Date) {
-  const iso = toISODate(date);
-  const existing = getData().absences.find((a) => a.slotId === slot.id && a.date === iso);
-  if (existing) removeAbsence(existing.id);
-  else logSkip(slot.unitId, iso, slot.id);
+/** Toggle "skipped" for one specific class (a timetable class on a date, a moved class or an extra). */
+export function toggleOccurrenceSkip(o: Occurrence) {
+  const existing = getData().absences.find((a) => absenceKey(a) === o.key);
+  if (existing) return removeAbsence(existing.id);
+  const a: Absence = { id: uid(), unitId: o.unitId, date: o.date, slotId: o.slotId ?? undefined, occKey: o.key, createdAt: Date.now() };
+  update((d) => ({ absences: [...d.absences, a] }));
+}
+
+/* ---------------- one-off changes */
+
+/** Create or update the one-off change for a timetable class on its usual date. */
+export function saveException(slotId: string, usualDate: string, patch: Partial<Omit<ClassException, "id" | "slotId" | "date">>) {
+  update((d) => {
+    const existing = d.exceptions.find((e) => e.slotId === slotId && e.date === usualDate);
+    const next: ClassException = existing
+      ? { ...existing, ...patch }
+      : { id: uid(), slotId, date: usualDate, cancelled: false, note: "", ...patch };
+    const key = `${slotId}@${usualDate}`;
+    // Nothing actually different from the regular class any more? Drop the change entirely.
+    const empty = !next.cancelled && !next.moveTo && next.venue === undefined && next.mode === undefined && next.link === undefined;
+    const others = d.exceptions.filter((e) => e.id !== existing?.id);
+    return {
+      exceptions: empty ? others : existing ? d.exceptions.map((e) => (e.id === existing.id ? next : e)) : [...d.exceptions, next],
+      // A cancelled class can't be skipped.
+      absences: next.cancelled ? d.absences.filter((a) => absenceKey(a) !== key) : d.absences,
+    };
+  });
+}
+
+/** Put a class back to its regular time, place and mode. */
+export function clearException(id: string) {
+  update((d) => ({ exceptions: d.exceptions.filter((e) => e.id !== id) }));
+}
+
+/* ---------------- extra classes */
+
+export function saveExtra(x: ExtraClass) {
+  update((d) => ({ extras: d.extras.some((e) => e.id === x.id) ? d.extras.map((e) => (e.id === x.id ? x : e)) : [...d.extras, x] }));
+}
+
+export function deleteExtra(id: string) {
+  update((d) => ({ extras: d.extras.filter((e) => e.id !== id), absences: d.absences.filter((a) => a.occKey !== `extra:${id}`) }));
+}
+
+/* ---------------- breaks */
+
+export function saveBreak(b: Break) {
+  update((d) => ({ breaks: d.breaks.some((x) => x.id === b.id) ? d.breaks.map((x) => (x.id === b.id ? b : x)) : [...d.breaks, b] }));
+}
+
+export function deleteBreak(id: string) {
+  update((d) => ({ breaks: d.breaks.filter((b) => b.id !== id) }));
 }
 
 /* ---------------- units */
@@ -46,6 +93,8 @@ export function deleteUnit(id: string) {
   update((d) => ({
     units: d.units.filter((u) => u.id !== id),
     timetable: d.timetable.filter((s) => s.unitId !== id),
+    exceptions: d.exceptions.filter((e) => d.timetable.some((s) => s.id === e.slotId && s.unitId !== id)),
+    extras: d.extras.filter((x) => x.unitId !== id),
     absences: d.absences.filter((a) => a.unitId !== id),
     events: d.events.map((e) => (e.unitId === id ? { ...e, unitId: null } : e)),
   }));
@@ -62,7 +111,8 @@ export function saveSlot(slot: Slot) {
 export function deleteSlot(id: string) {
   update((d) => ({
     timetable: d.timetable.filter((s) => s.id !== id),
-    absences: d.absences.map((a) => (a.slotId === id ? { ...a, slotId: undefined } : a)),
+    exceptions: d.exceptions.filter((e) => e.slotId !== id),
+    absences: d.absences.map((a) => (a.slotId === id ? { ...a, slotId: undefined, occKey: undefined } : a)),
   }));
 }
 

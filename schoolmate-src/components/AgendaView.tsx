@@ -4,13 +4,13 @@ import { format, isSameYear, parseISO } from "date-fns";
 import { CalendarX2 } from "lucide-react";
 import type { AppData, SchoolEvent } from "@/lib/types";
 import { daysUntil, toISODate } from "@/lib/utils";
-import { EventRow } from "./events";
+import { EventRow, isDeadline } from "./events";
 import { Card, EmptyState } from "./ui";
 
 export function AgendaView({ data, now, events, showDone }: { data: AppData; now: Date; events: SchoolEvent[]; showDone: boolean }) {
   const today = toISODate(now);
   const visible = events.filter((e) => showDone || e.status !== "done");
-  const overdue = visible.filter((e) => e.date < today && e.status !== "done" && e.type === "assignment");
+  const overdue = visible.filter((e) => e.date < today && e.status !== "done" && isDeadline(e));
   const past = visible.filter((e) => e.date < today && !overdue.includes(e));
   const upcoming = visible.filter((e) => e.date >= today).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarRange, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarRange, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { deleteSlot, saveSlot } from "@/lib/actions";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind } from "@/lib/types";
 import { DAYS, fmtRange, tint, uid } from "@/lib/utils";
+import { ModeFields, WhereLabel } from "../classes";
 import { Button, Card, EmptyState, Field, Input, Modal, Select } from "../ui";
 
 export function TimetableEditor() {
@@ -14,7 +15,7 @@ export function TimetableEditor() {
   const unitOf = (id: string) => data.units.find((u) => u.id === id);
 
   const add = (day: DayIndex = 0) =>
-    setEditing({ id: uid(), unitId: data.units[0]?.id ?? "", day, start: "08:00", end: "10:00", venue: "", kind: "Lecture" });
+    setEditing({ id: uid(), unitId: data.units[0]?.id ?? "", day, start: "08:00", end: "10:00", venue: "", kind: "Lecture", mode: "physical", link: "" });
 
   const byDay = DAYS.map((_, d) => data.timetable.filter((s) => s.day === d).sort((a, b) => a.start.localeCompare(b.start)));
 
@@ -34,7 +35,7 @@ export function TimetableEditor() {
               size="sm"
               onClick={() => {
                 if (confirm("Remove every class from your timetable? Logged skips are kept.")) {
-                  update((d) => ({ timetable: [], absences: d.absences.map((a) => ({ ...a, slotId: undefined })) }));
+                  update((d) => ({ timetable: [], exceptions: [], absences: d.absences.map((a) => ({ ...a, slotId: undefined, occKey: undefined })) }));
                 }
               }}
             >
@@ -74,11 +75,7 @@ export function TimetableEditor() {
                           </p>
                           <p className="flex items-center gap-1.5 text-xs text-muted">
                             <span className="tabular-nums">{fmtRange(s.start, s.end)}</span>
-                            {s.venue && (
-                              <>
-                                <MapPin size={11} /> {s.venue}
-                              </>
-                            )}
+                            <WhereLabel o={s} />
                           </p>
                         </div>
                         <Button variant="ghost" size="icon-sm" onClick={() => setEditing(s)} aria-label="Edit class">
@@ -129,7 +126,7 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
             variant="primary"
             disabled={!ok}
             onClick={() => {
-              saveSlot({ ...d, venue: d.venue.trim() });
+              saveSlot({ ...d, venue: d.mode === "physical" ? d.venue.trim() : "", link: d.mode === "online" ? d.link.trim() : "" });
               onClose();
             }}
           >
@@ -173,9 +170,7 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
           </Field>
         </div>
         {d.end <= d.start && <p className="-mt-2 text-xs text-bad">End time must be after the start time.</p>}
-        <Field label="Venue">
-          <Input value={d.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. LH 2" />
-        </Field>
+        <ModeFields mode={d.mode} venue={d.venue} link={d.link} onChange={(p) => setD({ ...d, ...p })} />
       </div>
     </Modal>
   );

@@ -4,6 +4,7 @@ import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { BreaksEditor } from "@/components/setup/BreaksEditor";
 import { EventsEditor } from "@/components/setup/EventsEditor";
 import { SemesterForm } from "@/components/setup/SemesterForm";
 import { TimetableEditor } from "@/components/setup/TimetableEditor";
@@ -14,7 +15,7 @@ import { useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
-  { id: "semester", label: "Semester" },
+  { id: "semester", label: "Semester & breaks" },
   { id: "units", label: "Units" },
   { id: "timetable", label: "Timetable" },
   { id: "events", label: "Deadlines" },
@@ -70,7 +71,12 @@ export default function SetupPage() {
       </ol>
 
       <div className="space-y-5">
-        {step === "semester" && <SemesterForm />}
+        {step === "semester" && (
+          <>
+            <SemesterForm />
+            <BreaksEditor />
+          </>
+        )}
         {step === "units" && <UnitsEditor />}
         {step === "timetable" && (
           <>

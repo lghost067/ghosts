@@ -10,7 +10,7 @@ import { Button, Segmented } from "@/components/ui";
 import { WeekView } from "@/components/WeekView";
 import { useNow } from "@/lib/hooks";
 import { useData } from "@/lib/store";
-import type { EventType } from "@/lib/types";
+import type { CatMode, EventType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type View = "week" | "month" | "agenda";
@@ -42,7 +42,10 @@ export default function CalendarPage() {
     window.history.replaceState(window.history.state, "", url);
   };
 
-  const events = data.events.filter((e) => filter === "all" || e.type === filter);
+  const [catKind, setCatKind] = useState<"all" | CatMode>("all");
+  const events = data.events.filter(
+    (e) => (filter === "all" || e.type === filter) && (filter !== "cat" || catKind === "all" || (e.catMode ?? "sitting") === catKind)
+  );
   const counts = (f: Filter) => data.events.filter((e) => e.status !== "done" && (f === "all" || e.type === f)).length;
 
   return (
@@ -86,6 +89,17 @@ export default function CalendarPage() {
               <span className={cn("text-[11px] tabular-nums", filter === f.value ? "opacity-70" : "text-faint")}>{counts(f.value)}</span>
             </button>
           ))}
+          {filter === "cat" && (
+            <Segmented
+              value={catKind}
+              onChange={setCatKind}
+              options={[
+                { value: "all", label: "All CATs" },
+                { value: "sitting", label: "Sit-in" },
+                { value: "takehome", label: "Take-home" },
+              ]}
+            />
+          )}
           {view === "agenda" && (
             <label className="ml-auto flex cursor-pointer items-center gap-2 text-[13px] text-muted">
               <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} className="accent-[var(--accent)]" />

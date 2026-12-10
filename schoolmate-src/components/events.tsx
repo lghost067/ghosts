@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenCheck, ClipboardList, FileText, MapPin } from "lucide-react";
+import { BookOpenCheck, ClipboardList, FileText, House, MapPin } from "lucide-react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
 import { toggleEventDone } from "@/lib/actions";
 import type { AppData, EventType, SchoolEvent } from "@/lib/types";
@@ -18,14 +18,28 @@ export function dueAt(ev: SchoolEvent) {
   return parseISO(`${ev.date}T${ev.time || "23:59"}`);
 }
 
+/** Things you hand in by a due date (assignments, take-home CATs) rather than sit at a set time. */
+export function isDeadline(ev: SchoolEvent) {
+  return ev.type === "assignment" || (ev.type === "cat" && ev.catMode === "takehome");
+}
+
+export function eventLabel(ev: SchoolEvent) {
+  return ev.type === "cat" && ev.catMode === "takehome" ? "Take-home CAT" : EVENT_LABEL[ev.type];
+}
+
 export function countdown(ev: SchoolEvent, now: Date): { text: string; tone: "bad" | "warn" | "accent" | "muted" | "ok" } {
-  const verb = ev.type === "assignment" ? "Due" : "";
-  if (ev.status === "done") return { text: ev.type === "assignment" ? "Submitted" : "Done", tone: "ok" };
+  const deadline = isDeadline(ev);
+  const verb = deadline ? "Due" : "";
+  if (ev.status === "done") return { text: deadline ? "Submitted" : "Done", tone: "ok" };
+  if (ev.releaseDate && ev.releaseDate > format(now, "yyyy-MM-dd")) {
+    const r = daysUntil(ev.releaseDate, now);
+    return { text: r === 1 ? "Out tomorrow" : `Out in ${r} days`, tone: "muted" };
+  }
   const d = daysUntil(ev.date, now);
   const mins = differenceInMinutes(dueAt(ev), now);
   if (mins < 0) {
-    if (d === 0) return { text: ev.type === "assignment" ? "Overdue" : "Earlier today", tone: "bad" };
-    return { text: ev.type === "assignment" ? `Overdue by ${-d}d` : `${-d}d ago`, tone: ev.type === "assignment" ? "bad" : "muted" };
+    if (d === 0) return { text: deadline ? "Overdue" : "Earlier today", tone: "bad" };
+    return { text: deadline ? `Overdue by ${-d}d` : `${-d}d ago`, tone: deadline ? "bad" : "muted" };
   }
   if (d === 0) {
     if (mins < 180) return { text: `${verb ? "Due " : ""}in ${mins < 60 ? `${mins}m` : `${Math.round(mins / 60)}h`}`, tone: "bad" };
@@ -51,12 +65,13 @@ export function CountdownBadge({ ev, now }: { ev: SchoolEvent; now: Date }) {
   return <Badge className={TONE[c.tone]}>{c.text}</Badge>;
 }
 
-export function TypeBadge({ type }: { type: EventType }) {
-  const Icon = EVENT_ICON[type];
+export function TypeBadge({ ev }: { ev: SchoolEvent }) {
+  const takehome = ev.type === "cat" && ev.catMode === "takehome";
+  const Icon = takehome ? House : EVENT_ICON[ev.type];
   return (
-    <Badge className={cn("bg-surface-3 text-muted", type === "exam" && "bg-bad/10 text-bad", type === "cat" && "bg-warn/10 text-warn")}>
+    <Badge className={cn("bg-surface-3 text-muted", ev.type === "exam" && "bg-bad/10 text-bad", ev.type === "cat" && "bg-warn/10 text-warn")}>
       <Icon size={11} />
-      {EVENT_LABEL[type]}
+      {eventLabel(ev)}
     </Badge>
   );
 }
@@ -88,9 +103,10 @@ export function EventRow({ ev, data, now, showDate = true }: { ev: SchoolEvent; 
               {unit.code}
             </span>
           )}
-          <TypeBadge type={ev.type} />
+          <TypeBadge ev={ev} />
           {showDate && (
             <span className="tabular-nums">
+              {isDeadline(ev) ? "Due " : ""}
               {format(parseISO(ev.date), "EEE d MMM")}
               {ev.time && ` · ${fmtTime(ev.time)}`}
             </span>

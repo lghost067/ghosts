@@ -1,19 +1,22 @@
 "use client";
 
 import { addDays, differenceInCalendarDays, format, isAfter, isBefore, parseISO } from "date-fns";
-import { ArrowRight, CalendarClock, Check, Coffee, Flame, MapPin, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, Coffee, Flame, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { BackupBanner } from "@/components/account";
 import { BudgetRow, SkipBadge } from "@/components/attendance";
-import { EventRow } from "@/components/events";
+import { EventRow, isDeadline } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/components/ui";
-import { toggleSlotSkip } from "@/lib/actions";
+import { toggleOccurrenceSkip } from "@/lib/actions";
+import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, type Occurrence } from "@/lib/schedule";
+import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
 import { clearAll, useData } from "@/lib/store";
 import type { AppData } from "@/lib/types";
-import { cn, dayIndexOf, fmtRange, minutesOf, plural, tint, toISODate } from "@/lib/utils";
+import { cn, fmtRange, minutesOf, plural, tint, toISODate } from "@/lib/utils";
 
 function greeting(now: Date) {
   const h = now.getHours();
@@ -33,10 +36,22 @@ export default function TodayPage() {
   let weekLabel = "";
   if (semester) {
     const start = parseISO(semester.startDate);
-    const end = parseISO(semester.endDate);
+    const end = parseISO(effectiveEndDate(data)!);
+    const todayIso = toISODate(now);
+    const brk = breakOn(data, todayIso);
+    // Teaching week number, not counting days spent on breaks.
+    const breakDaysSoFar = data.breaks.reduce((n, b) => {
+      const lo = b.start > semester.startDate ? b.start : semester.startDate;
+      const hi = b.end < todayIso ? b.end : todayIso;
+      return lo <= hi ? n + differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1 : n;
+    }, 0);
     if (isBefore(now, start)) weekLabel = `Starts in ${plural(differenceInCalendarDays(start, now), "day")}`;
     else if (isAfter(now, addDays(end, 1))) weekLabel = "Semester over 🎉";
-    else weekLabel = `Week ${Math.min(semester.teachingWeeks, Math.floor(differenceInCalendarDays(now, start) / 7) + 1)} of ${semester.teachingWeeks}`;
+    else if (brk) weekLabel = `🏖️ ${brk.name}`;
+    else {
+      const week = Math.floor((differenceInCalendarDays(now, start) - breakDaysSoFar) / 7) + 1;
+      weekLabel = `Week ${Math.min(semester.teachingWeeks, Math.max(1, week))} of ${semester.teachingWeeks}`;
+    }
   }
 
   return (
@@ -130,29 +145,43 @@ function SampleBanner() {
 }
 
 function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
-  const today = dayIndexOf(now);
   const iso = toISODate(now);
+  const [open, setOpen] = useState<Occurrence | null>(null);
+  const [adding, setAdding] = useState(false);
+  const all = occurrencesOn(data, iso);
+  const list = all.filter((o) => o.status !== "break");
+  const brk = breakOn(data, iso);
   const sem = data.semester!;
-  const inSemester = !isBefore(now, parseISO(sem.startDate)) && !isAfter(now, addDays(parseISO(sem.endDate), 1));
-  const slots = inSemester
-    ? data.timetable.filter((s) => s.day === today).sort((a, b) => a.start.localeCompare(b.start))
-    : [];
+  const semEnd = effectiveEndDate(data)!;
+  const inSemester = iso >= sem.startDate && iso <= semEnd;
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const statsById = new Map(allStats(data, now).map((s) => [s.unit.id, s]));
+  const backOn = brk ? format(addDays(parseISO(brk.end), 1), "EEE d MMM") : "";
 
   return (
     <Card className="p-4">
       <SectionTitle
         icon={<CalendarClock size={14} />}
         action={
-          <Link href="/calendar" className="text-xs text-muted hover:text-fg">
-            Timetable →
-          </Link>
+          <div className="flex items-center gap-3">
+            <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setAdding(true)}>
+              + Extra class
+            </button>
+            <Link href="/calendar" className="text-xs text-muted hover:text-fg">
+              Timetable →
+            </Link>
+          </div>
         }
       >
         Today’s classes
       </SectionTitle>
-      {slots.length === 0 ? (
+      {brk && (
+        <div className="mt-3 rounded-lg border border-dashed border-line-strong px-3 py-3 text-center">
+          <p className="text-sm font-medium">🏖️ {brk.name}</p>
+          <p className="text-xs text-muted">No regular classes. Back on {backOn}.</p>
+        </div>
+      )}
+      {list.length === 0 && !brk ? (
         <EmptyState
           icon={<Coffee size={18} />}
           title={inSemester ? "No classes today" : "Outside teaching weeks"}
@@ -160,69 +189,85 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
         />
       ) : (
         <ul className="mt-3 space-y-2">
-          {slots.map((slot) => {
-            const unit = data.units.find((u) => u.id === slot.unitId);
+          {list.map((o) => {
+            const unit = data.units.find((u) => u.id === o.unitId);
             if (!unit) return null;
-            const skipped = data.absences.some((a) => a.slotId === slot.id && a.date === iso);
-            const live = nowMins >= minutesOf(slot.start) && nowMins < minutesOf(slot.end);
-            const over = nowMins >= minutesOf(slot.end);
+            const off = o.status === "cancelled";
+            const skipped = isSkipped(data, o);
+            const live = !off && nowMins >= minutesOf(o.start) && nowMins < minutesOf(o.end);
+            const over = !off && nowMins >= minutesOf(o.end);
             const s = statsById.get(unit.id)!;
             return (
               <li
-                key={slot.id}
+                key={o.key}
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpen(o)}
+                onKeyDown={(e) => e.key === "Enter" && setOpen(o)}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg border border-line p-3 transition",
-                  skipped && "opacity-60",
+                  "flex cursor-pointer items-center gap-3 rounded-lg border border-line p-3 transition hover:bg-surface-2",
+                  (skipped || off) && "opacity-60",
                   live && !skipped && "border-accent/40 bg-accent/[0.04]"
                 )}
               >
                 <div className="w-1 self-stretch rounded-full" style={{ background: unit.color }} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium tabular-nums text-muted">{fmtRange(slot.start, slot.end)}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium tabular-nums text-muted">{fmtRange(o.start, o.end)}</span>
                     {live && !skipped && <Badge className="bg-accent/15 text-accent">● Now</Badge>}
-                    {over && !skipped && <Badge className="bg-surface-3 text-faint">Done</Badge>}
+                    {over && !skipped && o.status === "regular" && <Badge className="bg-surface-3 text-faint">Done</Badge>}
+                    <StatusBadge o={o} />
                     {skipped && <Badge className="bg-bad/12 text-bad">Skipped</Badge>}
                   </div>
-                  <p className={cn("mt-0.5 truncate text-sm font-medium", skipped && "line-through")}>
+                  <p className={cn("mt-0.5 truncate text-sm font-medium", (skipped || off) && "line-through")}>
                     <span className="font-mono text-xs" style={{ color: unit.color }}>
                       {unit.code}
                     </span>{" "}
                     {unit.name}
-                    <span className="text-faint"> · {slot.kind}</span>
+                    <span className="text-faint"> · {o.kind}</span>
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-faint">
-                    <MapPin size={11} className="shrink-0" /> {slot.venue || "No venue"} · {unit.lecturer}
+                  <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-faint">
+                    <WhereLabel o={o} /> <span className="truncate">· {unit.lecturer}</span>
                   </p>
+                  {o.note && <p className="mt-0.5 truncate text-xs text-warn">📝 {o.note}</p>}
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <Button
-                    size="sm"
-                    variant={skipped ? "outline" : "secondary"}
-                    onClick={() => toggleSlotSkip(slot, now)}
-                    className={cn(!skipped && "hover:bg-bad/15 hover:text-bad")}
-                    title={skipped ? "Undo — I attended" : "Mark this class as skipped"}
-                    style={!skipped ? undefined : { borderColor: tint(unit.color, 0.4) }}
-                  >
-                    {skipped ? (
-                      <>
-                        <Check size={14} /> I went
-                      </>
-                    ) : (
-                      <>
-                        <X size={14} /> Skip
-                      </>
-                    )}
-                  </Button>
-                  <span className={cn("text-[10.5px] tabular-nums", s.remaining <= 0 ? "text-bad" : s.remaining === 1 ? "text-warn" : "text-faint")}>
-                    {s.remaining < 0 ? `${-s.remaining} over` : `${s.remaining} left`}
-                  </span>
-                </div>
+                {!off && (
+                  <div className="flex flex-col items-end gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={skipped ? "outline" : "secondary"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleOccurrenceSkip(o);
+                      }}
+                      className={cn(!skipped && "hover:bg-bad/15 hover:text-bad")}
+                      title={skipped ? "Undo — I attended" : "Mark this class as skipped"}
+                      style={!skipped ? undefined : { borderColor: tint(unit.color, 0.4) }}
+                    >
+                      {skipped ? (
+                        <>
+                          <Check size={14} /> I went
+                        </>
+                      ) : (
+                        <>
+                          <X size={14} /> Skip
+                        </>
+                      )}
+                    </Button>
+                    <span className={cn("text-[10.5px] tabular-nums", s.remaining <= 0 ? "text-bad" : s.remaining === 1 ? "text-warn" : "text-faint")}>
+                      {s.remaining < 0 ? `${-s.remaining} over` : `${s.remaining} left`}
+                    </span>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
       )}
+      {open && (
+        <ClassSheet data={data} now={now} o={occurrencesOn(data, open.date).find((x) => x.key === open.key) ?? open} onClose={() => setOpen(null)} />
+      )}
+      {adding && <ExtraClassModal data={data} date={iso} onClose={() => setAdding(false)} />}
     </Card>
   );
 }
@@ -230,7 +275,7 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
 function UpcomingDeadlines({ data, now }: { data: AppData; now: Date }) {
   const todayIso = toISODate(now);
   const weekIso = toISODate(addDays(now, 7));
-  const overdue = data.events.filter((e) => e.type === "assignment" && e.status !== "done" && e.date < todayIso);
+  const overdue = data.events.filter((e) => isDeadline(e) && e.status !== "done" && e.date < todayIso);
   const upcoming = data.events
     .filter((e) => e.date >= todayIso && e.date <= weekIso)
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));

@@ -1,6 +1,6 @@
-import { addDays, differenceInCalendarDays, isAfter, isBefore, parseISO } from "date-fns";
-import type { AppData, Slot, Unit } from "./types";
-import { dayIndexOf, minutesOf } from "./utils";
+import { differenceInCalendarDays, isBefore, parseISO } from "date-fns";
+import { breakOn, happens, hasStarted, occurrencesBetween, type Occurrence } from "./schedule";
+import type { AppData, Unit } from "./types";
 
 export type SkipLevel = "safe" | "careful" | "danger" | "over";
 
@@ -18,15 +18,6 @@ export interface UnitStats {
   label: string;
   /** fraction of the skip budget used, 0..1+ */
   used: number;
-}
-
-/** Count how many times a weekly slot occurs between two dates (inclusive). */
-function occurrences(slot: Slot, from: Date, to: Date) {
-  if (isAfter(from, to)) return 0;
-  const offset = (slot.day - dayIndexOf(from) + 7) % 7;
-  const first = addDays(from, offset);
-  if (isAfter(first, to)) return 0;
-  return Math.floor(differenceInCalendarDays(to, first) / 7) + 1;
 }
 
 export function maxSkipsFor(total: number, threshold: number) {
@@ -48,41 +39,50 @@ export function skipLabel(remaining: number, threshold = 80) {
   return `${remaining} skips left`;
 }
 
-export function unitStats(data: AppData, unit: Unit, now: Date): UnitStats {
+export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[] = occurrencesBetween(data)): UnitStats {
   const { semester, settings } = data;
   const slots = data.timetable.filter((s) => s.unitId === unit.id);
+  const mine = occ.filter((o) => o.unitId === unit.id);
   const perWeek = settings.countMode === "calendar" && slots.length ? slots.length : unit.classesPerWeek;
   const skips = data.absences.filter((a) => a.unitId === unit.id).length;
+  const extras = mine.filter((o) => o.status === "extra").length;
 
   let total = 0;
   let held = 0;
   if (semester) {
     const start = parseISO(semester.startDate);
-    const end = parseISO(semester.endDate);
     const weeks = Math.max(1, semester.teachingWeeks || 1);
 
     if (settings.countMode === "calendar" && slots.length) {
-      total = slots.reduce((n, s) => n + occurrences(s, start, end), 0);
+      // Exact: every class that really happens (breaks, cancellations, moves and extras included).
+      total = mine.filter(happens).length;
     } else {
-      total = perWeek * weeks;
+      // Classes/week × teaching weeks, adjusted for one-offs and breaks that don't extend the semester.
+      // (Breaks that push the semester back don't lose classes, the weeks just shift.)
+      let lost = 0;
+      if (slots.length) {
+        lost =
+          mine.filter((o) => o.status === "cancelled" && o.slotId).length +
+          mine.filter((o) => o.status === "break" && !breakOn(data, o.date)?.extendSemester).length;
+      } else {
+        for (const b of data.breaks) {
+          if (b.extendSemester) continue;
+          const lo = b.start > semester.startDate ? b.start : semester.startDate;
+          const hi = b.end < semester.endDate ? b.end : semester.endDate;
+          if (lo <= hi) lost += perWeek * Math.floor((differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1) / 7);
+        }
+      }
+      total = Math.max(0, perWeek * weeks - lost + extras);
     }
 
-    // Classes held so far: real slot occurrences up to now when we know the timetable.
-    if (!isBefore(now, start)) {
-      const yesterday = addDays(now, -1);
-      const upTo = isBefore(yesterday, end) ? yesterday : end;
-      if (slots.length) {
-        held = slots.reduce((n, s) => n + occurrences(s, start, upTo), 0);
-        if (!isAfter(now, end)) {
-          const nowMins = now.getHours() * 60 + now.getMinutes();
-          held += slots.filter((s) => s.day === dayIndexOf(now) && minutesOf(s.start) <= nowMins).length;
-        }
-      } else {
-        const weeksDone = Math.floor((differenceInCalendarDays(now, start) + 1) / 7);
-        held = weeksDone * perWeek;
-      }
-      held = Math.min(held, total);
+    // Classes held so far.
+    if (slots.length) {
+      held = mine.filter((o) => happens(o) && hasStarted(o, now)).length;
+    } else if (!isBefore(now, start)) {
+      const weeksDone = Math.floor((differenceInCalendarDays(now, start) + 1) / 7);
+      held = weeksDone * perWeek + mine.filter((o) => hasStarted(o, now)).length;
     }
+    held = Math.min(held, total);
   }
 
   const maxSkips = maxSkipsFor(total, settings.threshold);
@@ -109,7 +109,8 @@ export function unitStats(data: AppData, unit: Unit, now: Date): UnitStats {
 }
 
 export function allStats(data: AppData, now: Date) {
-  return data.units.map((u) => unitStats(data, u, now));
+  const occ = occurrencesBetween(data);
+  return data.units.map((u) => unitStats(data, u, now, occ));
 }
 
 /** Units closest to dropping below the threshold first. */

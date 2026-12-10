@@ -196,6 +196,36 @@ export function friendlyError(e: unknown): string {
   return e instanceof Error ? e.message.replace(/^Firebase:\s*/, "") : "Something went wrong.";
 }
 
+/**
+ * Parse the cloud copy. If it was saved by an older version of the app (before breaks, one-off
+ * changes, extra classes, online classes and take-home CATs existed), keep this device's versions
+ * of those instead of letting the old copy wipe them.
+ */
+function fromCloud(json: string): AppData {
+  const raw = JSON.parse(json) as Record<string, unknown>;
+  const data = normalize(raw);
+  if ("breaks" in raw && "exceptions" in raw && "extras" in raw) return data;
+  const local = getData();
+  const slotById = new Map(local.timetable.map((t) => [t.id, t]));
+  const eventById = new Map(local.events.map((e) => [e.id, e]));
+  const absById = new Map(local.absences.map((a) => [a.id, a]));
+  return {
+    ...data,
+    breaks: local.breaks,
+    exceptions: local.exceptions.filter((x) => data.timetable.some((t) => t.id === x.slotId)),
+    extras: local.extras.filter((x) => data.units.some((u) => u.id === x.unitId)),
+    timetable: data.timetable.map((t) => {
+      const l = slotById.get(t.id);
+      return l ? { ...t, mode: l.mode, link: l.link } : t;
+    }),
+    events: data.events.map((e) => {
+      const l = eventById.get(e.id);
+      return l && l.type === "cat" && e.type === "cat" ? { ...e, catMode: l.catMode, releaseDate: l.releaseDate } : e;
+    }),
+    absences: data.absences.map((a) => ({ ...a, occKey: a.occKey ?? absById.get(a.id)?.occKey })),
+  };
+}
+
 /* ------------------------------------------------------------------ sync engine */
 
 let ref: DocumentReference | null = null;
@@ -260,7 +290,7 @@ async function startSync(user: AccountUser) {
       await push(local);
     } else {
       const cloudAt = Number(snap.get("updatedAt")) || 0;
-      const cloud = normalize(JSON.parse(String(snap.get("json"))));
+      const cloud = fromCloud(String(snap.get("json")));
       if (JSON.stringify(cloud) === JSON.stringify(local)) {
         writeMeta({ ...meta, remoteAt: cloudAt, dirty: false });
         set({ status: "synced", lastSyncedAt: cloudAt });
@@ -291,7 +321,7 @@ async function startSync(user: AccountUser) {
       if (at <= m.remoteAt || snap.get("deviceId") === deviceId()) return;
       if (m.dirty || pushTimer) return; // our own pending edit will win (last write wins)
       try {
-        applyCloud(normalize(JSON.parse(String(snap.get("json")))), at);
+        applyCloud(fromCloud(String(snap.get("json"))), at);
       } catch {
         /* ignore malformed */
       }

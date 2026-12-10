@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ClipboardPaste, FileText, Loader2, ScanSearch, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { AlertCircle, ClipboardPaste, FileText, Loader2, MapPin, ScanSearch, Sparkles, Trash2, UploadCloud, Video } from "lucide-react";
 import { useRef, useState } from "react";
 import { extractFile } from "@/lib/extract";
 import { normCode, parseGrid, parseText, type ParsedRow } from "@/lib/parser";
@@ -215,8 +215,10 @@ function Review({
       day: r.day as DayIndex,
       start: r.start,
       end: r.end > r.start ? r.end : r.start,
-      venue: r.venue,
+      venue: r.mode === "physical" ? r.venue : "",
       kind: r.kind,
+      mode: r.mode,
+      link: r.mode === "online" ? r.link : "",
     }));
     update((d) => {
       const timetable = replace ? slots : [...d.timetable, ...slots];
@@ -226,7 +228,8 @@ function Review({
         units: units.map((u) => (created.has(normCode(u.code)) || syncWeekly) && counts.get(u.id) ? { ...u, classesPerWeek: counts.get(u.id)! } : u),
         timetable,
         // Skips pinned to slots that no longer exist stay counted, just unpinned.
-        absences: replace ? d.absences.map((a) => ({ ...a, slotId: undefined })) : d.absences,
+        absences: replace ? d.absences.map((a) => ({ ...a, slotId: undefined, occKey: undefined })) : d.absences,
+        exceptions: replace ? [] : d.exceptions,
       };
     });
     onDone?.();
@@ -259,7 +262,7 @@ function Review({
               <th className="py-2 pr-2 font-medium">Start</th>
               <th className="py-2 pr-2 font-medium">End</th>
               <th className="py-2 pr-2 font-medium">Unit</th>
-              <th className="py-2 pr-2 font-medium">Venue</th>
+              <th className="py-2 pr-2 font-medium">Where</th>
               <th className="py-2 pr-2 font-medium">Type</th>
               <th className="w-10 py-2 pr-5"></th>
             </tr>
@@ -283,7 +286,7 @@ function Review({
                   <UnitSelect row={r} units={data.units} newCodes={newCodes} onChange={(p) => patch(r.id, p)} />
                 </td>
                 <td className="py-1.5 pr-2">
-                  <Input className="h-8 min-w-[130px]" value={r.venue} onChange={(e) => patch(r.id, { venue: e.target.value })} placeholder="Venue" />
+                  <WhereInput r={r} onChange={(p) => patch(r.id, p)} />
                 </td>
                 <td className="py-1.5 pr-2">
                   <Select className="h-8 w-[118px]" value={r.kind} onChange={(e) => patch(r.id, { kind: e.target.value as SlotKind })}>
@@ -318,7 +321,9 @@ function Review({
               <DaySelect value={r.day} onChange={(day) => patch(r.id, { day })} />
               <Input type="time" className="h-8" value={r.start} onChange={(e) => patch(r.id, { start: e.target.value })} />
               <Input type="time" className="h-8" value={r.end} onChange={(e) => patch(r.id, { end: e.target.value })} />
-              <Input className="col-span-2 h-8" value={r.venue} onChange={(e) => patch(r.id, { venue: e.target.value })} placeholder="Venue" />
+              <div className="col-span-2">
+                <WhereInput r={r} onChange={(p) => patch(r.id, p)} />
+              </div>
               <Select className="h-8" value={r.kind} onChange={(e) => patch(r.id, { kind: e.target.value as SlotKind })}>
                 {KINDS.map((k) => (
                   <option key={k}>{k}</option>
@@ -353,6 +358,28 @@ function Review({
         </Button>
       </div>
     </Card>
+  );
+}
+
+/** Physical/online toggle + venue (or meeting link) in one compact control. */
+function WhereInput({ r, onChange }: { r: ParsedRow; onChange: (p: Partial<ParsedRow>) => void }) {
+  const online = r.mode === "online";
+  return (
+    <div className="flex min-w-[170px] gap-1">
+      <button
+        type="button"
+        title={online ? "Online class (click for physical)" : "Physical class (click for online)"}
+        onClick={() => onChange({ mode: online ? "physical" : "online" })}
+        className={cn("flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border", online ? "border-accent/40 bg-accent/10 text-accent" : "border-line-strong text-muted")}
+      >
+        {online ? <Video size={14} /> : <MapPin size={14} />}
+      </button>
+      {online ? (
+        <Input className="h-8" value={r.link} onChange={(e) => onChange({ link: e.target.value })} placeholder="Meeting link (optional)" />
+      ) : (
+        <Input className="h-8" value={r.venue} onChange={(e) => onChange({ venue: e.target.value })} placeholder="Venue" />
+      )}
+    </div>
   );
 }
 

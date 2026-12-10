@@ -20,7 +20,9 @@ export interface Unit {
 }
 
 export type SlotKind = "Lecture" | "Lab" | "Tutorial" | "Practical";
+export type ClassMode = "physical" | "online";
 
+/** A regular weekly class. */
 export interface Slot {
   id: string;
   unitId: string;
@@ -29,13 +31,56 @@ export interface Slot {
   end: string; // HH:mm
   venue: string;
   kind: SlotKind;
+  mode: ClassMode;
+  link: string; // meeting link for online classes
+}
+
+/**
+ * A one-off change to a single occurrence of a regular class (identified by slot + its usual date).
+ * Any field left undefined keeps the regular value.
+ */
+export interface ClassException {
+  id: string;
+  slotId: string;
+  date: string; // the class's usual date, yyyy-MM-dd
+  cancelled: boolean;
+  moveTo?: { date: string; start: string; end: string };
+  venue?: string;
+  mode?: ClassMode;
+  link?: string;
+  note: string;
+}
+
+/** An impromptu / make-up class on one specific date. */
+export interface ExtraClass {
+  id: string;
+  unitId: string;
+  date: string;
+  start: string;
+  end: string;
+  venue: string;
+  kind: SlotKind;
+  mode: ClassMode;
+  link: string;
+  note: string;
+}
+
+/** Christmas break, strikes… No regular classes happen between start and end (inclusive). */
+export interface Break {
+  id: string;
+  name: string;
+  start: string; // yyyy-MM-dd
+  end: string; // yyyy-MM-dd
+  extendSemester: boolean; // push the semester end date back by the break's length
 }
 
 export interface Absence {
   id: string;
   unitId: string;
-  date: string; // yyyy-MM-dd
+  date: string; // yyyy-MM-dd (the day the class actually happened)
   slotId?: string;
+  /** Which class occurrence was skipped (see Occurrence.key). Older skips use slotId + date instead. */
+  occKey?: string;
   createdAt: number;
 }
 
@@ -43,9 +88,15 @@ export type EventType = "assignment" | "cat" | "exam";
 export type Priority = "low" | "medium" | "high";
 export type EventStatus = "todo" | "in_progress" | "done";
 
+export type CatMode = "sitting" | "takehome";
+
 export interface SchoolEvent {
   id: string;
   type: EventType;
+  /** CATs only: sat in a venue, or done at home and handed in by the due date. */
+  catMode?: CatMode;
+  /** Take-home CATs: when it's handed out (optional). `date` is the due date. */
+  releaseDate?: string;
   title: string;
   unitId: string | null;
   date: string; // yyyy-MM-dd
@@ -68,6 +119,9 @@ export interface AppData {
   semester: Semester | null;
   units: Unit[];
   timetable: Slot[];
+  exceptions: ClassException[];
+  extras: ExtraClass[];
+  breaks: Break[];
   absences: Absence[];
   events: SchoolEvent[];
   settings: Settings;

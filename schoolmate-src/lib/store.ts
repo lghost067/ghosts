@@ -20,14 +20,21 @@ export function normalize(raw: unknown): AppData {
   const arr = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
   if (!("units" in r) && !("semester" in r)) throw new Error("Not a Schoolmate backup");
   return {
+    // Keep fields this version doesn't know about, so data from a newer version survives a round trip.
+    ...(r as object),
     version: 1,
     isSample: !!r.isSample,
     semester: r.semester ?? null,
     units: arr(r.units).map((u) => ({ ...u, classesPerWeek: Number(u.classesPerWeek) || 1 })),
-    timetable: arr(r.timetable),
+    // Older data (before one-off changes, breaks and online classes) gets sensible defaults.
+    timetable: arr(r.timetable).map((t) => ({ ...t, mode: t.mode ?? "physical", link: t.link ?? "" })),
+    exceptions: arr(r.exceptions).map((x) => ({ ...x, cancelled: !!x.cancelled, note: x.note ?? "" })),
+    extras: arr(r.extras).map((x) => ({ ...x, mode: x.mode ?? "physical", link: x.link ?? "", note: x.note ?? "", venue: x.venue ?? "" })),
+    breaks: arr(r.breaks).map((b) => ({ ...b, extendSemester: !!b.extendSemester })),
     absences: arr(r.absences),
     events: arr(r.events).map((e) => ({
       ...e,
+      catMode: e.type === "cat" ? (e.catMode ?? "sitting") : undefined,
       venue: e.venue ?? "",
       notes: e.notes ?? "",
       time: e.time ?? "",

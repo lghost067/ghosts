@@ -9,7 +9,7 @@
  * plus "MONDAY" section headings followed by rows, and multi-line cells.
  * It is a best guess on purpose: the review screen lets you fix anything before saving.
  */
-import type { DayIndex, SlotKind, Unit } from "./types";
+import type { ClassMode, DayIndex, SlotKind, Unit } from "./types";
 import { uid } from "./utils";
 
 export type Grid = string[][];
@@ -28,6 +28,8 @@ export interface ParsedRow {
   name: string; // best guess, used when creating a new unit
   venue: string;
   kind: SlotKind;
+  mode: ClassMode;
+  link: string;
   source: string;
 }
 
@@ -205,6 +207,9 @@ function findUnits(text: string, units: Unit[]): UnitHit[] {
 
 const VENUE_RE =
   /(?:\b[A-Z][A-Za-z]+ )?\b(?:LH|LT|LR|RM|Room|Hall|Lab|Laboratory|Theatre|Theater|Block|Blk|Auditorium|Studio|Complex|Venue)\b[\s:#-]*(?:[A-Z0-9][\w-]*)?(?:\s\d+\w*)?/i;
+
+const ONLINE_RE = /\b(?:online|virtual|zoom|ms teams|microsoft teams|teams|google meet|g-?meet|webex|e-?learning|elearning)\b|meet\.google\.com|zoom\.us/i;
+const URL_RE = /https?:\/\/[^\s|,;)]+/i;
 
 function kindOf(text: string): SlotKind {
   if (/\b(?:lab|laboratory)\b/i.test(text) && !/\b(?:computer|networking|science)\s+lab\b/i.test(text)) return "Lab";
@@ -457,6 +462,11 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
           if (pick) venue = clean(pick);
         }
 
+        const rowText = texts.join(" ");
+        const link = URL_RE.exec(cell)?.[0] ?? URL_RE.exec(rowText)?.[0] ?? "";
+        const online = !!link || ONLINE_RE.test(cell) || ONLINE_RE.test(venue);
+        if (online) venue = "";
+
         const entry: ParsedRow = {
           id: uid(),
           include: day !== null && !!time,
@@ -468,6 +478,8 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
           name: name || hit.code,
           venue,
           kind: kindOf(cell),
+          mode: online ? "online" : "physical",
+          link,
           source: texts.join(" | "),
         };
         out.push(entry);

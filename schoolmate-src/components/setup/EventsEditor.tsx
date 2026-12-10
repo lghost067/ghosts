@@ -1,18 +1,18 @@
 "use client";
 
-import { BookOpenCheck, ClipboardList, FileText, Inbox } from "lucide-react";
+import { BookOpenCheck, ClipboardList, FileText, House, Inbox } from "lucide-react";
 import { useNow } from "@/lib/hooks";
 import { useData } from "@/lib/store";
-import type { EventType } from "@/lib/types";
-import { EVENT_LABEL } from "@/lib/utils";
+import type { CatMode, EventType } from "@/lib/types";
 import { useEventEditor } from "../EventEditor";
 import { EventRow } from "../events";
 import { Button, Card, EmptyState } from "../ui";
 
-const ADD: { type: EventType; icon: typeof FileText }[] = [
-  { type: "assignment", icon: FileText },
-  { type: "cat", icon: ClipboardList },
-  { type: "exam", icon: BookOpenCheck },
+const ADD: { type: EventType; catMode?: CatMode; label: string; icon: typeof FileText }[] = [
+  { type: "assignment", label: "Assignment", icon: FileText },
+  { type: "cat", catMode: "sitting", label: "Sit-in CAT", icon: ClipboardList },
+  { type: "cat", catMode: "takehome", label: "Take-home CAT", icon: House },
+  { type: "exam", label: "Exam", icon: BookOpenCheck },
 ];
 
 export function EventsEditor() {
@@ -23,15 +23,15 @@ export function EventsEditor() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {ADD.map(({ type, icon: Icon }) => (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {ADD.map(({ type, catMode, label, icon: Icon }) => (
           <button
-            key={type}
+            key={label}
             type="button"
-            onClick={() => openEditor({ type, time: type === "assignment" ? "23:59" : "09:00" })}
+            onClick={() => openEditor({ type, catMode, time: type === "assignment" || catMode === "takehome" ? "23:59" : "09:00" })}
             className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-surface p-4 text-sm font-medium transition hover:border-line-strong hover:bg-surface-2 active:scale-[0.98]"
           >
-            <Icon size={20} className="text-accent" />+ {EVENT_LABEL[type]}
+            <Icon size={20} className="text-accent" />+ {label}
           </button>
         ))}
       </div>

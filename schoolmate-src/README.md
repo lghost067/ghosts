@@ -66,10 +66,20 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 | **Setup** | 4 steps: semester dates and teaching weeks → units → timetable (**PDF/DOCX/text import** with a review table) → deadlines. |
 | **Settings** | Attendance threshold, counting method, dark/light theme, **Export/Import JSON** backup, and clearing or reloading the sample data. |
 
+### When the timetable gets chaotic
+
+- **One-off changes:** tap any class on a date to **move** it, **cancel** it, or switch its **venue / online** status for that date only. **Back to normal** undoes it.
+- **Extra classes:** add impromptu or make-up classes on a specific date (from Today or the week view). They count towards attendance, even during a break.
+- **Online or physical:** every class has a type, and online classes can have a meeting link with a **Join** button.
+- **Breaks:** Christmas, strikes, reading weeks (Setup → Semester & breaks). No regular classes happen on those days. Each break can **push the semester end back** (the time is made up) or not (the classes are lost, and your total and skip budget shrink).
+- **Take-home CATs:** CATs are either **sit-in** (venue and time) or **take-home** (handed out, then due by a date), with their own badge, countdown and filter.
+
 ### The skip maths
 
 ```
 total classes = classes per week × teaching weeks      (or exact calendar dates: see Settings)
+                − cancelled classes − classes lost to breaks that don't extend the semester
+                + extra classes
 max skips     = floor(total × 0.20)                    (for an 80% rule)
 skips left    = max skips − skips logged
 ```

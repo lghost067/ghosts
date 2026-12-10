@@ -3,6 +3,7 @@
 import { addDays, addMonths, endOfMonth, format, isSameDay, isSameMonth, parseISO, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { breakOn, effectiveEndDate } from "@/lib/schedule";
 import type { AppData, SchoolEvent } from "@/lib/types";
 import { DAYS_SHORT, cn, tint, toISODate, weekStart } from "@/lib/utils";
 import { useEventEditor } from "./EventEditor";
@@ -22,6 +23,7 @@ export function MonthView({ data, now, events }: { data: AppData; now: Date; eve
   const color = (e: SchoolEvent) => data.units.find((u) => u.id === e.unitId)?.color ?? "#888";
 
   const sem = data.semester;
+  const semEnd = effectiveEndDate(data);
   const selectedEvents = (byDate.get(selected) ?? []).sort((a, b) => a.time.localeCompare(b.time));
 
   return (
@@ -64,7 +66,12 @@ export function MonthView({ data, now, events }: { data: AppData; now: Date; eve
               const inMonth = isSameMonth(date, month);
               const isToday = isSameDay(date, now);
               const isSel = iso === selected;
-              const semEdge = sem && (iso === sem.startDate ? "Sem starts" : iso === sem.endDate ? "Sem ends" : null);
+              const brk = breakOn(data, iso);
+              const semEdge = brk
+                ? brk.start === iso || date.getDate() === 1 || i === 0
+                  ? `🏖️ ${brk.name}`
+                  : null
+                : sem && (iso === sem.startDate ? "Sem starts" : iso === semEnd ? "Sem ends" : null);
               return (
                 <button
                   key={iso}
@@ -76,6 +83,7 @@ export function MonthView({ data, now, events }: { data: AppData; now: Date; eve
                     i % 7 !== 0 && "border-l",
                     i >= 7 && "border-t",
                     !inMonth && "bg-bg/40 text-faint",
+                    brk && "bg-[repeating-linear-gradient(135deg,transparent_0_8px,var(--line)_8px_9px)]",
                     isSel ? "bg-accent/[0.08] ring-1 ring-accent/40 ring-inset" : "hover:bg-surface-2"
                   )}
                 >
@@ -101,7 +109,7 @@ export function MonthView({ data, now, events }: { data: AppData; now: Date; eve
                         className={cn("truncate rounded px-1 py-px text-[10.5px] font-medium", e.status === "done" && "line-through opacity-50")}
                         style={{ background: tint(color(e), 0.16), color: color(e) }}
                       >
-                        {e.type === "exam" ? "🎓 " : e.type === "cat" ? "📝 " : ""}
+                        {e.type === "exam" ? "🎓 " : e.type === "cat" ? (e.catMode === "takehome" ? "🏠 " : "📝 ") : ""}
                         {e.title}
                       </div>
                     ))}

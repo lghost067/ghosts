@@ -1,5 +1,5 @@
 import { addDays, addWeeks } from "date-fns";
-import type { AppData, DayIndex, SchoolEvent, Settings, Slot, SlotKind, Unit } from "./types";
+import type { AppData, Break, ClassException, DayIndex, ExtraClass, SchoolEvent, Settings, Slot, SlotKind, Unit } from "./types";
 import { toISODate, uid, weekStart } from "./utils";
 
 export const DEFAULT_SETTINGS: Settings = { threshold: 80, countMode: "weeks", theme: "dark" };
@@ -11,6 +11,9 @@ export function emptyData(settings: Settings = DEFAULT_SETTINGS): AppData {
     semester: null,
     units: [],
     timetable: [],
+    exceptions: [],
+    extras: [],
+    breaks: [],
     absences: [],
     events: [],
     settings,
@@ -42,14 +45,16 @@ export function sampleData(now = new Date()): AppData {
   const ai = mk("CSC 3108", "Artificial Intelligence", "Dr. Kiprono Langat", "#a78bfa", 2);
   const units = [os, db, net, se, num, ai];
 
-  const slot = (u: Unit, day: DayIndex, s: string, e: string, venue: string, kind: SlotKind = "Lecture"): Slot => ({
+  const slot = (u: Unit, day: DayIndex, s: string, e: string, venue: string, kind: SlotKind = "Lecture", link = ""): Slot => ({
     id: uid(),
     unitId: u.id,
     day,
     start: s,
     end: e,
-    venue,
+    venue: link ? "" : venue,
     kind,
+    mode: link ? "online" : "physical",
+    link,
   });
 
   const timetable: Slot[] = [
@@ -62,7 +67,40 @@ export function sampleData(now = new Date()): AppData {
     slot(db, 3, "09:00", "11:00", "Computer Lab 1", "Lab"),
     slot(num, 3, "14:00", "16:00", "Maths Room 12"),
     slot(net, 4, "08:00", "10:00", "Networking Lab", "Practical"),
-    slot(ai, 4, "11:00", "13:00", "LH 2", "Tutorial"),
+    slot(ai, 4, "11:00", "13:00", "", "Tutorial", "https://meet.google.com/abc-defg-hij"),
+  ];
+
+  // One-off changes next week, an extra make-up class, and a holiday break that pushes the semester back.
+  const nextWeek = addWeeks(weekStart(now), 1);
+  const iso = (weekStartDate: Date, day: number) => toISODate(addDays(weekStartDate, day));
+  const exceptions: ClassException[] = [
+    { id: uid(), slotId: timetable[1].id, date: iso(nextWeek, 0), cancelled: true, note: "Lecturer at a conference" },
+    {
+      id: uid(),
+      slotId: timetable[2].id,
+      date: iso(nextWeek, 1),
+      cancelled: false,
+      moveTo: { date: iso(nextWeek, 2), start: "08:00", end: "10:00" },
+      note: "Moved because of graduation rehearsals",
+    },
+    { id: uid(), slotId: timetable[7].id, date: iso(nextWeek, 3), cancelled: false, mode: "online", link: "https://zoom.us/j/1234567890", note: "" },
+  ];
+  const extras: ExtraClass[] = [
+    {
+      id: uid(),
+      unitId: se.id,
+      date: iso(nextWeek, 3),
+      start: "11:00",
+      end: "13:00",
+      venue: "LH 5",
+      kind: "Lecture",
+      mode: "physical",
+      link: "",
+      note: "Make-up lecture",
+    },
+  ];
+  const breaks: Break[] = [
+    { id: uid(), name: "Holiday break", start: iso(addWeeks(nextWeek, 1), 0), end: iso(addWeeks(nextWeek, 2), 6), extendSemester: true },
   ];
 
   // Spread past skips over earlier weeks: OS safe, Networks amber, Numerical in the danger zone.
@@ -89,8 +127,8 @@ export function sampleData(now = new Date()): AppData {
     extra: Partial<SchoolEvent> = {},
   ): SchoolEvent => {
     let date = addDays(now, inDays);
-    // CATs and exams don't happen on weekends: nudge them to Monday.
-    if (type !== "assignment" && (date.getDay() === 0 || date.getDay() === 6)) date = addDays(date, date.getDay() === 6 ? 2 : 1);
+    // Sit-in CATs and exams don't happen on weekends: nudge them to Monday.
+    if (type !== "assignment" && extra.catMode !== "takehome" && (date.getDay() === 0 || date.getDay() === 6)) date = addDays(date, date.getDay() === 6 ? 2 : 1);
     return {
       id: uid(),
       type,
@@ -102,6 +140,7 @@ export function sampleData(now = new Date()): AppData {
       priority: "medium",
       status: "todo",
       notes: "",
+      ...(type === "cat" ? { catMode: "sitting" as const } : {}),
       ...extra,
     };
   };
@@ -112,7 +151,7 @@ export function sampleData(now = new Date()): AppData {
     ev("assignment", "ER diagram + normalisation report", db, 6, "17:00"),
     ev("assignment", "Requirements spec (group)", se, -1, "23:59", { priority: "high" }),
     ev("assignment", "Lab 4: Newton–Raphson in Python", num, -3, "12:00", { status: "done" }),
-    ev("cat", "CAT 2 — Search & heuristics", ai, 9, "14:00", { venue: "Hall B" }),
+    ev("cat", "CAT 2 — Search & heuristics (take-home)", ai, 9, "23:59", { catMode: "takehome", releaseDate: toISODate(addDays(now, 2)) }),
     ev("cat", "CAT 1 — Memory management", os, -12, "10:00", { status: "done" }),
     ev("assignment", "Mini-project: A* path planner", ai, 13, "23:59", { priority: "low" }),
     ev("exam", "Operating Systems Final", os, 45, "09:00", { venue: "Main Exam Hall", priority: "high" }),
@@ -132,6 +171,9 @@ export function sampleData(now = new Date()): AppData {
     },
     units,
     timetable,
+    exceptions,
+    extras,
+    breaks,
     absences,
     events,
     settings: DEFAULT_SETTINGS,
