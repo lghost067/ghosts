@@ -245,6 +245,7 @@ function Review({
   const pickGroup = (fam: string, g: string) => {
     setMyGroups({ ...myGroups, [fam]: g });
     const members = families.get(fam) ?? [];
+    // "" = not sure (keep all); OTHER = my group isn't listed, so none of these group classes are mine.
     setRows(rows.map((r) => (members.includes(r.group) ? { ...r, include: g === "" || r.group === g } : r)));
   };
   const data = useData()!;
@@ -351,11 +352,20 @@ function Review({
             <Users size={14} /> Some classes are split by {fam === "Group" ? "group" : "Ladies / Gents"}. Which one are you in?
           </p>
           <Segmented
+            className="max-w-full flex-wrap"
             value={myGroups[fam] ?? ""}
             onChange={(g) => pickGroup(fam, g)}
-            options={[{ value: "", label: "Not sure (keep all)" }, ...groups.map((g) => ({ value: g, label: g }))]}
+            options={[
+              { value: "", label: "Not sure (keep all)" },
+              ...groups.map((g) => ({ value: g, label: g })),
+              { value: OTHER_GROUP, label: fam === "Group" ? "Other group" : "Neither" },
+            ]}
           />
-          <p className="mt-1.5 text-xs text-muted">The other group’s classes get unticked so they don’t count towards your attendance.</p>
+          <p className="mt-1.5 text-xs text-muted">
+            {myGroups[fam] === OTHER_GROUP
+              ? `Classes for ${groups.join(" / ")} are unticked. Your own group's classes may be on a separate timetable: add them in Setup → Timetable.`
+              : "Classes for the other group get unticked so they don’t count towards your attendance."}
+          </p>
         </div>
       ))}
 
@@ -520,6 +530,9 @@ function WhereInput({ r, onChange }: { r: ParsedRow; onChange: (p: Partial<Parse
     </div>
   );
 }
+
+/** Group picker value for "my group isn't on this timetable". */
+const OTHER_GROUP = "__other";
 
 /** Lecturer, group and teaching weeks under a class in the review. */
 function RowMeta({ r }: { r: ParsedRow }) {
