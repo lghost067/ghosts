@@ -63,7 +63,9 @@ export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[
       if (slots.length) {
         lost =
           mine.filter((o) => o.status === "cancelled" && o.slotId).length +
-          mine.filter((o) => o.status === "break" && !breakOn(data, o.date)?.extendSemester).length;
+          mine.filter((o) => o.status === "break" && !breakOn(data, o.date)?.extendSemester).length +
+          // Classes that only run in some weeks ("labs in weeks 3, 5, 7, 9, 11").
+          mine.filter((o) => o.status === "offweek").length;
       } else {
         for (const b of data.breaks) {
           if (b.extendSemester) continue;

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { extractFile } from "@/lib/extract";
+import { formatWeeks, parseWeeks } from "@/lib/schedule";
 import { addMinutes, DEFAULT_CLASS_MINUTES, dedupeRows, unitNameFrom, normCode, parseGrid, parseTables, parseText, type ParsedRow } from "@/lib/parser";
 import { SAMPLE_TIMETABLE_TEXT } from "@/lib/sample";
 import { update, useData } from "@/lib/store";
@@ -303,6 +304,7 @@ function Review({
       kind: r.kind,
       mode: r.mode,
       link: r.mode === "online" ? r.link : "",
+      weeks: parseWeeks(r.weeks, data.semester?.teachingWeeks ?? 20),
     }));
     update((d) => {
       const timetable = replace ? slots : [...d.timetable, ...slots];
@@ -526,7 +528,11 @@ function RowMeta({ r }: { r: ParsedRow }) {
     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-1 text-[11px] text-faint">
       {r.lecturer && <span className="truncate">👤 {r.lecturer}</span>}
       {r.group && <span className="rounded bg-accent/15 px-1.5 py-px font-medium text-accent">{r.group}</span>}
-      {r.weeks && <span className="rounded bg-surface-3 px-1.5 py-px">Weeks {r.weeks}</span>}
+      {r.weeks && (parseWeeks(r.weeks) ? (
+        <span className="rounded bg-surface-3 px-1.5 py-px">Weeks {formatWeeks(parseWeeks(r.weeks))}</span>
+      ) : (
+        <span className="rounded bg-warn/12 px-1.5 py-px text-warn">Weeks “{r.weeks}”: counted as every week</span>
+      ))}
     </p>
   );
 }

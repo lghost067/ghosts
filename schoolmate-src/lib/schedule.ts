@@ -7,9 +7,9 @@
  */
 import { addDays, differenceInCalendarDays, isAfter, parseISO } from "date-fns";
 import type { Absence, AppData, Break, ClassException, ClassMode, SlotKind } from "./types";
-import { dayIndexOf, toISODate } from "./utils";
+import { dayIndexOf, toISODate, weekStart } from "./utils";
 
-export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break";
+export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break" | "offweek";
 
 export interface Occurrence {
   /** Stable id of this class occurrence: `slotId@usualDate` for timetable classes, `extra:id` for extras. */
@@ -33,7 +33,66 @@ export interface Occurrence {
 }
 
 /** True if the class takes place (counts towards attendance). */
-export const happens = (o: Occurrence) => o.status !== "cancelled" && o.status !== "break";
+export const happens = (o: Occurrence) => o.status !== "cancelled" && o.status !== "break" && o.status !== "offweek";
+
+/** Shown in lists? Break days and off-weeks are hidden (the day/week header says why). */
+export const visible = (o: Occurrence) => o.status !== "break" && o.status !== "offweek";
+
+/**
+ * Teaching week number of a date: week 1 is the week the semester starts in. Breaks that push the
+ * semester back pause the count (the week after Christmas is still "week 9"); breaks your school
+ * already planned around don't.
+ */
+export function teachingWeekOf(data: AppData, iso: string): number | null {
+  const sem = data.semester;
+  if (!sem || iso < sem.startDate) return null;
+  const first = weekStart(parseISO(sem.startDate));
+  let paused = 0;
+  for (const b of data.breaks) {
+    if (!b.extendSemester) continue;
+    const lo = b.start > sem.startDate ? b.start : sem.startDate;
+    const hi = b.end < iso ? b.end : toISODate(addDays(parseISO(iso), -1));
+    if (lo <= hi) paused += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
+  }
+  return Math.floor((differenceInCalendarDays(parseISO(iso), first) - paused) / 7) + 1;
+}
+
+/** "1-6, 8-12" / "3,5,7,9,11" / "Wk 1–10" / "odd" → week numbers. Blank or "all" → undefined (every week). */
+export function parseWeeks(text: string, maxWeek = 20): number[] | undefined {
+  const t = text.toLowerCase().replace(/weeks?|wks?\.?/g, " ").trim();
+  if (!t || /^(?:all|every|each|-|–|—)$/.test(t)) return undefined;
+  if (/^odd$/.test(t)) return Array.from({ length: Math.ceil(maxWeek / 2) }, (_, i) => i * 2 + 1);
+  if (/^even$/.test(t)) return Array.from({ length: Math.floor(maxWeek / 2) }, (_, i) => i * 2 + 2);
+  const out = new Set<number>();
+  for (const part of t.split(/[,;&]|\band\b/)) {
+    const m = /^\s*(\d{1,2})\s*(?:(?:-|–|—|to)\s*(\d{1,2}))?\s*$/.exec(part);
+    if (!m) {
+      if (part.trim()) return undefined; // something we don't understand: don't guess
+      continue;
+    }
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    for (let w = Math.min(a, b); w <= Math.max(a, b) && w <= 52; w++) if (w >= 1) out.add(w);
+  }
+  return out.size ? [...out].sort((x, y) => x - y) : undefined;
+}
+
+/** [1,2,3,4,5,6,8,9,10] → "1-6, 8-10". */
+export function formatWeeks(weeks?: number[]): string {
+  if (!weeks?.length) return "";
+  const parts: string[] = [];
+  let a = weeks[0];
+  let prev = a;
+  for (const w of [...weeks.slice(1), Infinity]) {
+    if (w === prev + 1) {
+      prev = w;
+      continue;
+    }
+    parts.push(a === prev ? `${a}` : `${a}-${prev}`);
+    a = prev = w;
+  }
+  return parts.join(", ");
+}
 
 export function breakLength(b: Break) {
   return Math.max(0, differenceInCalendarDays(parseISO(b.end), parseISO(b.start)) + 1);
@@ -85,6 +144,7 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
         const iso = toISODate(d);
         const dow = dayIndexOf(d);
         const brk = breakOn(data, iso);
+        const weekNo = data.timetable.some((sl) => sl.weeks?.length) ? teachingWeekOf(data, iso) : null;
         for (const slot of data.timetable) {
           if (slot.day !== dow) continue;
           const key = occurrenceKey(slot.id, iso);
@@ -96,6 +156,7 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
           if (exc?.cancelled) status = "cancelled";
           else if (changed) status = "changed";
           else if (brk) status = "break"; // a venue/online change you made overrides the break
+          else if (slot.weeks?.length && weekNo !== null && !slot.weeks.includes(weekNo)) status = "offweek";
           out.push({
             key,
             slotId: slot.id,

@@ -5,7 +5,7 @@ import { ArrowRightLeft, Ban, Check, ExternalLink, Link2, MapPin, MonitorSmartph
 import Link from "next/link";
 import { useState } from "react";
 import { clearException, deleteExtra, saveException, saveExtra, toggleOccurrenceSkip } from "@/lib/actions";
-import { hasStarted, isSkipped, type Occurrence } from "@/lib/schedule";
+import { formatWeeks, happens, hasStarted, isSkipped, type Occurrence } from "@/lib/schedule";
 import type { AppData, ClassMode, ExtraClass, SlotKind } from "@/lib/types";
 import { cn, fmtRange, toISODate, uid } from "@/lib/utils";
 import { Badge, Button, Field, Input, Modal, Segmented, Select, Textarea } from "./ui";
@@ -47,6 +47,7 @@ const STATUS_BADGE: Partial<Record<Occurrence["status"], { label: string; cls: s
   extra: { label: "Extra", cls: "bg-ok/12 text-ok" },
   cancelled: { label: "Cancelled", cls: "bg-bad/12 text-bad" },
   break: { label: "Break", cls: "bg-surface-3 text-faint" },
+  offweek: { label: "Not this week", cls: "bg-surface-3 text-faint" },
 };
 
 export function StatusBadge({ o }: { o: Occurrence }) {
@@ -147,10 +148,10 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
         </p>
         {o.note && <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">📝 {o.note}</p>}
 
-        {o.mode === "online" && o.status !== "cancelled" && o.status !== "break" && <MeetingLink o={o} slotLink={slot?.link ?? ""} extra={extra} />}
+        {o.mode === "online" && happens(o) && <MeetingLink o={o} slotLink={slot?.link ?? ""} extra={extra} />}
 
         {/* Attendance */}
-        {o.status !== "cancelled" && o.status !== "break" && (
+        {happens(o) && (
           <div className="rounded-lg border border-line bg-surface-2 p-3">
             {!started ? (
               <p className="text-[13px] text-muted">Hasn’t happened yet — come back and log it if you miss it.</p>
@@ -173,6 +174,11 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
           </div>
         )}
         {o.status === "break" && <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">No class: {o.breakName}. It doesn’t count towards attendance.</p>}
+        {o.status === "offweek" && (
+          <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            Not this week: it only runs in weeks {formatWeeks(slot?.weeks)}, so it doesn’t count towards attendance.
+          </p>
+        )}
 
         {/* Just this class */}
         {isRegular && (

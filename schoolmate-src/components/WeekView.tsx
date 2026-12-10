@@ -3,7 +3,7 @@
 import { addDays, addWeeks, differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { effectiveEndDate, isSkipped, occurrencesBetween, breakOn, type Occurrence } from "@/lib/schedule";
+import { effectiveEndDate, isSkipped, occurrencesBetween, breakOn, visible, type Occurrence } from "@/lib/schedule";
 import type { AppData, DayIndex } from "@/lib/types";
 import { DAYS, DAYS_SHORT, cn, dayIndexOf, fmtRange, fmtTime, minutesOf, tint, toISODate, weekStart } from "@/lib/utils";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "./classes";
@@ -84,7 +84,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
       <div className="md:hidden">
         <div className="mb-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
           {days.map((d) => {
-            const count = onDay(d).filter((o) => o.status !== "break" && o.status !== "cancelled").length;
+            const count = onDay(d).filter((o) => visible(o) && o.status !== "cancelled").length;
             const brk = breakOn(data, weekIso[d]);
             return (
               <button
@@ -114,7 +114,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
           const list = onDay(mobileDay);
           const brk = breakOn(data, iso);
           const evs = eventsOn(iso);
-          const visible = list.filter((o) => o.status !== "break");
+          const shown = list.filter(visible);
           return (
             <div className="space-y-2">
               {brk && <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-center text-[13px] text-muted">🏖️ {brk.name}: no regular classes</p>}
@@ -125,9 +125,9 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                   {e.time && <span className="ml-auto text-faint">{fmtTime(e.time)}</span>}
                 </button>
               ))}
-              {!brk && !inTeaching(iso) && visible.length > 0 && <p className="px-1 text-xs text-faint">Outside teaching weeks.</p>}
-              {visible.length === 0 && !brk && <p className="rounded-lg border border-line px-3 py-8 text-center text-sm text-muted">No classes on {DAYS[mobileDay]} 😌</p>}
-              {visible.map((o) => {
+              {!brk && !inTeaching(iso) && shown.length > 0 && <p className="px-1 text-xs text-faint">Outside teaching weeks.</p>}
+              {shown.length === 0 && !brk && <p className="rounded-lg border border-line px-3 py-8 text-center text-sm text-muted">No classes on {DAYS[mobileDay]} 😌</p>}
+              {shown.map((o) => {
                 const unit = unitOf(o.unitId);
                 if (!unit) return null;
                 const skipped = isSkipped(data, o);
@@ -227,7 +227,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                     <div key={h} className="border-t border-line first:border-t-0" style={{ height: HOUR_PX }} />
                   ))}
                   {onDay(d)
-                    .filter((o) => o.status !== "break")
+                    .filter(visible)
                     .map((o) => {
                       const unit = unitOf(o.unitId);
                       if (!unit) return null;

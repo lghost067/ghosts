@@ -5,6 +5,7 @@ import { useState } from "react";
 import { deleteSlot, saveSlot } from "@/lib/actions";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind } from "@/lib/types";
+import { formatWeeks, parseWeeks } from "@/lib/schedule";
 import { DAYS, fmtRange, tint, uid } from "@/lib/utils";
 import { extractLink, ModeFields, WhereLabel } from "../classes";
 import { Button, Card, EmptyState, Field, Input, Modal, Select } from "../ui";
@@ -76,6 +77,7 @@ export function TimetableEditor() {
                           <p className="flex items-center gap-1.5 text-xs text-muted">
                             <span className="tabular-nums">{fmtRange(s.start, s.end)}</span>
                             <WhereLabel o={s} />
+                            {s.weeks?.length ? <span className="shrink-0 rounded bg-surface-3 px-1.5 text-[11px]">Wks {formatWeeks(s.weeks)}</span> : null}
                           </p>
                         </div>
                         <Button variant="ghost" size="icon-sm" onClick={() => setEditing(s)} aria-label="Edit class">
@@ -98,8 +100,9 @@ export function TimetableEditor() {
 function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClose: () => void }) {
   const data = useData()!;
   const [d, setD] = useState(slot);
+  const [weeksText, setWeeksText] = useState(formatWeeks(slot.weeks));
   const set = <K extends keyof Slot>(k: K, v: Slot[K]) => setD({ ...d, [k]: v });
-  const ok = d.unitId && d.start && d.end && d.end > d.start;
+  const ok = d.unitId && d.start && d.end && d.end > d.start && (!weeksText.trim() || !!parseWeeks(weeksText));
   return (
     <Modal
       open
@@ -126,7 +129,12 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
             variant="primary"
             disabled={!ok}
             onClick={() => {
-              saveSlot({ ...d, venue: d.mode === "physical" ? d.venue.trim() : "", link: d.mode === "online" ? (extractLink(d.link) ?? "") : "" });
+              saveSlot({
+                ...d,
+                venue: d.mode === "physical" ? d.venue.trim() : "",
+                link: d.mode === "online" ? (extractLink(d.link) ?? "") : "",
+                weeks: parseWeeks(weeksText, data.semester?.teachingWeeks ?? 20),
+              });
               onClose();
             }}
           >
@@ -170,6 +178,10 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
           </Field>
         </div>
         {d.end <= d.start && <p className="-mt-2 text-xs text-bad">End time must be after the start time.</p>}
+        <Field label="Runs in weeks" hint="blank = every week">
+          <Input value={weeksText} onChange={(e) => setWeeksText(e.target.value)} placeholder="e.g. 1-6, 8-12 or 3, 5, 7, 9, 11" />
+          {weeksText.trim() && !parseWeeks(weeksText) && <p className="mt-1 text-xs text-bad">Use numbers and ranges, like 1-6, 8-12.</p>}
+        </Field>
         <ModeFields mode={d.mode} venue={d.venue} link={d.link} onChange={(p) => setD({ ...d, ...p })} linkLabel="Meeting link (if it’s the same every week)" />
       </div>
     </Modal>

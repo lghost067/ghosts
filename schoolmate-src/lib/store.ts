@@ -27,7 +27,12 @@ export function normalize(raw: unknown): AppData {
     semester: r.semester ?? null,
     units: arr(r.units).map((u) => ({ ...u, classesPerWeek: Number(u.classesPerWeek) || 1 })),
     // Older data (before one-off changes, breaks and online classes) gets sensible defaults.
-    timetable: arr(r.timetable).map((t) => ({ ...t, mode: t.mode ?? "physical", link: t.link ?? "" })),
+    timetable: arr(r.timetable).map((t) => ({
+      ...t,
+      mode: t.mode ?? "physical",
+      link: t.link ?? "",
+      weeks: Array.isArray(t.weeks) && t.weeks.length ? t.weeks.filter((w) => Number.isInteger(w) && w > 0) : undefined,
+    })),
     exceptions: arr(r.exceptions).map((x) => ({ ...x, cancelled: !!x.cancelled, note: x.note ?? "" })),
     extras: arr(r.extras).map((x) => ({ ...x, mode: x.mode ?? "physical", link: x.link ?? "", note: x.note ?? "", venue: x.venue ?? "" })),
     breaks: arr(r.breaks).map((b) => ({ ...b, extendSemester: !!b.extendSemester })),

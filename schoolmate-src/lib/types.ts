@@ -33,6 +33,8 @@ export interface Slot {
   kind: SlotKind;
   mode: ClassMode;
   link: string; // meeting link for online classes
+  /** Teaching weeks it runs in (1 = first week of the semester). Missing/empty = every week. */
+  weeks?: number[];
 }
 
 /**

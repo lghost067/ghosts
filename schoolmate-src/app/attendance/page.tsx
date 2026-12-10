@@ -101,7 +101,7 @@ export default function AttendancePage() {
               {data.settings.countMode === "weeks"
                 ? "classes per week × teaching weeks"
                 : "every timetabled class between the semester start and end dates"}
-              , minus cancelled classes and classes lost to breaks that don’t extend the semester, plus any extra classes.
+              , minus cancelled classes, classes lost to breaks that don’t extend the semester, and weeks a class doesn’t run in (e.g. labs in weeks 3, 5, 7 only), plus any extra classes.
             </p>
             <p>
               <span className="font-medium text-fg">Max skips</span> = <code className="rounded bg-surface-3 px-1 py-0.5 font-mono text-xs">floor(total × {((100 - t) / 100).toFixed(2)})</code>{" "}

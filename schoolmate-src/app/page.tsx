@@ -10,7 +10,7 @@ import { EventRow, isDeadline } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { toggleOccurrenceSkip } from "@/lib/actions";
-import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, type Occurrence } from "@/lib/schedule";
+import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, visible, type Occurrence } from "@/lib/schedule";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
@@ -149,7 +149,7 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
   const [open, setOpen] = useState<Occurrence | null>(null);
   const [adding, setAdding] = useState(false);
   const all = occurrencesOn(data, iso);
-  const list = all.filter((o) => o.status !== "break");
+  const list = all.filter(visible);
   const brk = breakOn(data, iso);
   const sem = data.semester!;
   const semEnd = effectiveEndDate(data)!;
