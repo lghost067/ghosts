@@ -1,7 +1,7 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { ArrowRightLeft, Ban, Check, ExternalLink, MapPin, MonitorSmartphone, Pencil, RotateCcw, Trash2, User, Video, X } from "lucide-react";
+import { ArrowRightLeft, Ban, Check, ExternalLink, Link2, MapPin, MonitorSmartphone, Pencil, RotateCcw, Trash2, User, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { clearException, deleteExtra, saveException, saveExtra, toggleOccurrenceSkip } from "@/lib/actions";
@@ -60,11 +60,15 @@ function ModeFields({
   venue,
   link,
   onChange,
+  linkLabel = "Meeting link",
+  showLink = true,
 }: {
   mode: ClassMode;
   venue: string;
   link: string;
   onChange: (p: { mode?: ClassMode; venue?: string; link?: string }) => void;
+  linkLabel?: string;
+  showLink?: boolean;
 }) {
   return (
     <div className="grid gap-3">
@@ -83,11 +87,11 @@ function ModeFields({
         <Field label="Venue">
           <Input value={venue} onChange={(e) => onChange({ venue: e.target.value })} placeholder="e.g. LH 2" />
         </Field>
-      ) : (
-        <Field label="Meeting link" hint="optional">
-          <Input type="url" value={link} onChange={(e) => onChange({ link: e.target.value })} placeholder="https://meet.google.com/…" />
+      ) : showLink ? (
+        <Field label={linkLabel} hint="optional">
+          <Input value={link} onChange={(e) => onChange({ link: e.target.value })} placeholder="Paste it if you already have it" />
         </Field>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -102,7 +106,7 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
   const [panel, setPanel] = useState<Panel>(null);
   const [editingExtra, setEditingExtra] = useState(false);
   const [move, setMove] = useState({ date: o.date, start: o.start, end: o.end });
-  const [where, setWhere] = useState({ mode: o.mode, venue: o.venue, link: o.link });
+  const [where, setWhere] = useState({ mode: o.mode, venue: o.venue });
   const [note, setNote] = useState(o.note);
   if (!unit) return null;
 
@@ -136,12 +140,14 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
           </p>
         )}
         <p className="flex items-center gap-2 text-muted">
-          <WhereLabel o={o} /> <span className="text-faint">· {o.kind}</span>
+          <WhereLabel o={o} join={false} /> <span className="text-faint">· {o.kind}</span>
         </p>
         <p className="flex items-center gap-2 text-muted">
           <User size={14} /> {unit.lecturer || "No lecturer"}
         </p>
         {o.note && <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">📝 {o.note}</p>}
+
+        {o.mode === "online" && o.status !== "cancelled" && o.status !== "break" && <MeetingLink o={o} slotLink={slot?.link ?? ""} extra={extra} />}
 
         {/* Attendance */}
         {o.status !== "cancelled" && o.status !== "break" && (
@@ -187,7 +193,7 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
                     </Button>
                   </>
                 )}
-                {o.exceptionId && (
+                {o.exceptionId && o.status !== "regular" && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -233,16 +239,15 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
 
             {panel === "where" && (
               <div className="grid gap-3">
-                <ModeFields mode={where.mode} venue={where.venue} link={where.link} onChange={(p) => setWhere({ ...where, ...p })} />
+                <ModeFields mode={where.mode} venue={where.venue} link="" showLink={false} onChange={(p) => setWhere({ ...where, ...p })} />
                 <NoteField value={note} onChange={setNote} />
                 <PanelButtons
                   onBack={() => setPanel(null)}
                   label="Save for this date"
                   onSave={() => {
                     const venue = where.mode === "physical" ? where.venue.trim() : "";
-                    const link = where.mode === "online" ? where.link.trim() : "";
-                    const same = slot && slot.mode === where.mode && slot.venue === venue && slot.link === link;
-                    saveAndClose(same ? { mode: undefined, venue: undefined, link: undefined } : { mode: where.mode, venue, link });
+                    const same = slot && slot.mode === where.mode && slot.venue === venue;
+                    saveAndClose(same ? { mode: undefined, venue: undefined } : { mode: where.mode, venue });
                   }}
                 />
                 <p className="text-xs text-faint">
@@ -285,6 +290,101 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
         )}
       </div>
     </Modal>
+  );
+}
+
+/** Pull a link out of whatever was pasted (often the lecturer's whole WhatsApp message). */
+export function extractLink(text: string): string | null {
+  const m = /(https?:\/\/[^\s<>"']+)|((?:[\w-]+\.)+[a-z]{2,}\/[^\s<>"']*)/i.exec(text.trim());
+  if (!m) return null;
+  const url = (m[1] ?? `https://${m[2]}`).replace(/[.,;:!?)\]]+$/, "");
+  try {
+    return new URL(url).protocol.startsWith("http") ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Optional meeting link for an online class: paste it once (even days before), then join with one tap. */
+function MeetingLink({ o, slotLink, extra }: { o: Occurrence; slotLink: string; extra?: ExtraClass }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+
+  const store = (link: string) => {
+    if (extra) saveExtra({ ...extra, link });
+    else if (o.slotId && o.usualDate) saveException(o.slotId, o.usualDate, { link: link === slotLink ? undefined : link || (slotLink ? "" : undefined) });
+  };
+  const save = () => {
+    const url = extractLink(text);
+    if (!url) return setError("Couldn’t find a link in that. Paste the full link, e.g. https://meet.google.com/…");
+    store(url);
+    setText("");
+    setError("");
+    setEditing(false);
+  };
+
+  if (o.link && !editing) {
+    let host = o.link;
+    try {
+      host = new URL(o.link).host.replace(/^www\./, "");
+    } catch {
+      /* show as is */
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.05] p-3">
+        <a
+          href={o.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-fg hover:brightness-110"
+        >
+          <Video size={15} /> Join meeting <ExternalLink size={13} />
+        </a>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">{host}</span>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Change link"
+          onClick={() => {
+            setText(o.link);
+            setEditing(true);
+          }}
+        >
+          <Pencil size={14} />
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Remove link" onClick={() => store("")}>
+          <Trash2 size={14} />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-dashed border-line-strong p-3">
+      <p className="flex items-center gap-1.5 text-[13px] font-medium">
+        <Link2 size={14} /> Meeting link <span className="font-normal text-faint">(optional)</span>
+      </p>
+      <p className="mt-0.5 text-xs text-muted">Lecturer sent the link early? Paste it here and join from this class with one tap.</p>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the link (or the whole message)" aria-label="Meeting link" />
+        <Button type="submit" size="md" variant="primary" disabled={!text.trim()}>
+          Save
+        </Button>
+      </form>
+      {error && <p className="mt-1.5 text-xs text-bad">{error}</p>}
+      {editing && (
+        <button type="button" className="mt-1.5 text-xs text-muted hover:text-fg" onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -343,7 +443,7 @@ export function ExtraClassModal({ data, initial, date, onClose }: { data: AppDat
             variant="primary"
             disabled={!ok}
             onClick={() => {
-              saveExtra({ ...x, venue: x.mode === "physical" ? x.venue.trim() : "", link: x.mode === "online" ? x.link.trim() : "" });
+              saveExtra({ ...x, venue: x.mode === "physical" ? x.venue.trim() : "", link: x.mode === "online" ? (extractLink(x.link) ?? "") : "" });
               onClose();
             }}
           >
@@ -382,7 +482,7 @@ export function ExtraClassModal({ data, initial, date, onClose }: { data: AppDat
           </Field>
         </div>
         {x.end <= x.start && <p className="-mt-2 text-xs text-bad">End time must be after the start time.</p>}
-        <ModeFields mode={x.mode} venue={x.venue} link={x.link} onChange={(p) => set(p)} />
+        <ModeFields mode={x.mode} venue={x.venue} link={x.link} onChange={(p) => set(p)} linkLabel="Meeting link" />
         <Field label="Note" hint="optional">
           <Textarea rows={2} value={x.note} onChange={(e) => set({ note: e.target.value })} placeholder="e.g. make-up for the strike week" />
         </Field>

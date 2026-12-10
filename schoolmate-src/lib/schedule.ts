@@ -90,10 +90,12 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
           const key = occurrenceKey(slot.id, iso);
           const exc = excBy.get(key);
           if (exc?.moveTo) continue; // shows up on its new date below
+          // A pasted meeting link or a note alone doesn't make a class "changed".
+          const changed = !!exc && (exc.venue !== undefined || exc.mode !== undefined);
           let status: OccurrenceStatus = "regular";
           if (exc?.cancelled) status = "cancelled";
-          else if (exc) status = "changed";
-          else if (brk) status = "break"; // a one-off change you made overrides the break
+          else if (changed) status = "changed";
+          else if (brk) status = "break"; // a venue/online change you made overrides the break
           out.push({
             key,
             slotId: slot.id,

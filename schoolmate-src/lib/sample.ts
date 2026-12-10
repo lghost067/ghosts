@@ -45,16 +45,16 @@ export function sampleData(now = new Date()): AppData {
   const ai = mk("CSC 3108", "Artificial Intelligence", "Dr. Kiprono Langat", "#a78bfa", 2);
   const units = [os, db, net, se, num, ai];
 
-  const slot = (u: Unit, day: DayIndex, s: string, e: string, venue: string, kind: SlotKind = "Lecture", link = ""): Slot => ({
+  const slot = (u: Unit, day: DayIndex, s: string, e: string, venue: string, kind: SlotKind = "Lecture"): Slot => ({
     id: uid(),
     unitId: u.id,
     day,
     start: s,
     end: e,
-    venue: link ? "" : venue,
+    venue,
     kind,
-    mode: link ? "online" : "physical",
-    link,
+    mode: venue ? "physical" : "online", // no venue = online class (no made-up meeting links)
+    link: "",
   });
 
   const timetable: Slot[] = [
@@ -67,7 +67,7 @@ export function sampleData(now = new Date()): AppData {
     slot(db, 3, "09:00", "11:00", "Computer Lab 1", "Lab"),
     slot(num, 3, "14:00", "16:00", "Maths Room 12"),
     slot(net, 4, "08:00", "10:00", "Networking Lab", "Practical"),
-    slot(ai, 4, "11:00", "13:00", "", "Tutorial", "https://meet.google.com/abc-defg-hij"),
+    slot(ai, 4, "11:00", "13:00", "", "Tutorial"),
   ];
 
   // One-off changes next week, an extra make-up class, and a holiday break that pushes the semester back.
@@ -83,7 +83,7 @@ export function sampleData(now = new Date()): AppData {
       moveTo: { date: iso(nextWeek, 2), start: "08:00", end: "10:00" },
       note: "Moved because of graduation rehearsals",
     },
-    { id: uid(), slotId: timetable[7].id, date: iso(nextWeek, 3), cancelled: false, mode: "online", link: "https://zoom.us/j/1234567890", note: "" },
+    { id: uid(), slotId: timetable[7].id, date: iso(nextWeek, 3), cancelled: false, mode: "online", note: "" },
   ];
   const extras: ExtraClass[] = [
     {

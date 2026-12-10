@@ -1,9 +1,23 @@
 "use client";
 
-import { AlertCircle, ClipboardPaste, FileText, Loader2, MapPin, ScanSearch, Sparkles, Trash2, UploadCloud, Video } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardPaste,
+  Clock,
+  FileText,
+  Loader2,
+  MapPin,
+  ScanSearch,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+  Video,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { extractFile } from "@/lib/extract";
-import { normCode, parseGrid, parseText, type ParsedRow } from "@/lib/parser";
+import { addMinutes, DEFAULT_CLASS_MINUTES, normCode, parseGrid, parseText, type ParsedRow } from "@/lib/parser";
 import { SAMPLE_TIMETABLE_TEXT } from "@/lib/sample";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind, Unit } from "@/lib/types";
@@ -12,7 +26,8 @@ import { Button, Card, Checkbox, Input, Segmented, Select, Textarea } from "../u
 
 const KINDS: SlotKind[] = ["Lecture", "Lab", "Tutorial", "Practical"];
 
-export function TimetableImport({ onDone }: { onDone?: () => void }) {
+export function TimetableImport({ onNext }: { onNext?: () => void }) {
+  const [saved, setSaved] = useState<{ classes: number; newUnits: number } | null>(null);
   const data = useData()!;
   const [mode, setMode] = useState<"file" | "paste">("file");
   const [text, setText] = useState("");
@@ -52,7 +67,33 @@ export function TimetableImport({ onDone }: { onDone?: () => void }) {
   };
 
   if (rows && rows.length) {
-    return <Review rows={rows} setRows={setRows} raw={raw} fileName={fileName} onCancel={() => setRows(null)} onDone={onDone} />;
+    return <Review rows={rows} setRows={setRows} raw={raw} fileName={fileName} onCancel={() => setRows(null)} onSaved={setSaved} />;
+  }
+
+  if (saved) {
+    return (
+      <Card className="flex flex-col items-start gap-3 border-ok/30 p-5 sm:flex-row sm:items-center">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ok/12 text-ok">
+          <CheckCircle2 size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">
+            Saved {saved.classes} classes{saved.newUnits ? ` and created ${saved.newUnits} units` : ""} ✨
+          </p>
+          <p className="text-[13px] text-muted">Next: give your units a quick check (names, lecturers, colours).</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setSaved(null)}>
+            Import another
+          </Button>
+          {onNext && (
+            <Button variant="primary" size="sm" onClick={onNext}>
+              Check units <ArrowRight size={14} />
+            </Button>
+          )}
+        </div>
+      </Card>
+    );
   }
 
   return (
@@ -68,8 +109,22 @@ export function TimetableImport({ onDone }: { onDone?: () => void }) {
           value={mode}
           onChange={setMode}
           options={[
-            { value: "file", label: <><UploadCloud size={14} /> File</> },
-            { value: "paste", label: <><ClipboardPaste size={14} /> Paste text</> },
+            {
+              value: "file",
+              label: (
+                <>
+                  <UploadCloud size={14} /> File
+                </>
+              ),
+            },
+            {
+              value: "paste",
+              label: (
+                <>
+                  <ClipboardPaste size={14} /> Paste text
+                </>
+              ),
+            },
           ]}
         />
       </div>
@@ -93,7 +148,7 @@ export function TimetableImport({ onDone }: { onDone?: () => void }) {
           onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
           className={cn(
             "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition",
-            drag ? "border-accent bg-accent/[0.06]" : "border-line-strong hover:border-muted hover:bg-surface-2"
+            drag ? "border-accent bg-accent/[0.06]" : "border-line-strong hover:border-muted hover:bg-surface-2",
           )}
         >
           {busy ? <Loader2 className="animate-spin text-accent" size={26} /> : <UploadCloud className="text-muted" size={26} />}
@@ -152,7 +207,9 @@ function RawText({ raw }: { raw: string }) {
   return (
     <details className="mt-3 rounded-lg border border-line">
       <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted">Raw extracted text</summary>
-      <pre className="scrollbar-thin max-h-64 overflow-auto border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted">{raw}</pre>
+      <pre className="scrollbar-thin max-h-64 overflow-auto border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted">
+        {raw}
+      </pre>
     </details>
   );
 }
@@ -163,20 +220,32 @@ function Review({
   raw,
   fileName,
   onCancel,
-  onDone,
+  onSaved,
 }: {
   rows: ParsedRow[];
   setRows: (r: ParsedRow[]) => void;
   raw: string;
   fileName: string;
   onCancel: () => void;
-  onDone?: () => void;
+  onSaved: (s: { classes: number; newUnits: number }) => void;
 }) {
+  const [defaultMins, setDefaultMins] = useState(DEFAULT_CLASS_MINUTES);
+  const anyGuessed = rows.some((r) => r.endGuessed);
   const data = useData()!;
   const [replace, setReplace] = useState(data.timetable.length > 0);
   const [syncWeekly, setSyncWeekly] = useState(true);
 
-  const patch = (id: string, p: Partial<ParsedRow>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const patch = (id: string, p: Partial<ParsedRow>) =>
+    setRows(
+      rows.map((r) => {
+        if (r.id !== id) return r;
+        const next = { ...r, ...p };
+        if (p.end !== undefined)
+          next.endGuessed = false; // you set it yourself
+        else if (p.start !== undefined && r.endGuessed) next.end = addMinutes(p.start, defaultMins);
+        return next;
+      }),
+    );
   const included = rows.filter((r) => r.include && r.day !== null);
 
   // New units = codes that don't match an existing unit.
@@ -202,7 +271,7 @@ function Review({
         id: uid(),
         code: info.code,
         name: info.name || info.code,
-        lecturer: "",
+        lecturer: included.find((x) => !x.unitId && normCode(x.code) === key && x.lecturer)?.lecturer ?? "",
         color: UNIT_COLORS[units.length % UNIT_COLORS.length],
         classesPerWeek: 1,
       };
@@ -224,15 +293,19 @@ function Review({
       const timetable = replace ? slots : [...d.timetable, ...slots];
       const counts = new Map<string, number>();
       timetable.forEach((s) => counts.set(s.unitId, (counts.get(s.unitId) ?? 0) + 1));
+      const lecturerFor = (u: Unit) => u.lecturer || included.find((x) => x.unitId === u.id && x.lecturer)?.lecturer || "";
       return {
-        units: units.map((u) => (created.has(normCode(u.code)) || syncWeekly) && counts.get(u.id) ? { ...u, classesPerWeek: counts.get(u.id)! } : u),
+        units: units.map((u) => {
+          const withLecturer = { ...u, lecturer: lecturerFor(u) };
+          return (created.has(normCode(u.code)) || syncWeekly) && counts.get(u.id) ? { ...withLecturer, classesPerWeek: counts.get(u.id)! } : withLecturer;
+        }),
         timetable,
         // Skips pinned to slots that no longer exist stay counted, just unpinned.
         absences: replace ? d.absences.map((a) => ({ ...a, slotId: undefined, occKey: undefined })) : d.absences,
         exceptions: replace ? [] : d.exceptions,
       };
     });
-    onDone?.();
+    onSaved({ classes: slots.length, newUnits: created.size });
     onCancel();
   };
 
@@ -246,11 +319,38 @@ function Review({
           <p className="mt-0.5 text-[13px] text-muted">
             {fileName ? `From ${fileName}. ` : ""}Fix anything that looks off, untick rows to skip them.
             {newCodes.size > 0 && (
-              <span className="text-warn"> {newCodes.size} new unit{newCodes.size > 1 ? "s" : ""} will be created.</span>
+              <span className="text-warn">
+                {" "}
+                {newCodes.size} new unit{newCodes.size > 1 ? "s" : ""} will be created.
+              </span>
             )}
           </p>
         </div>
       </div>
+
+      {anyGuessed && (
+        <label className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px] text-muted">
+          <Clock size={14} />
+          Classes with only a start time last
+          <span className="w-32">
+            <Select
+              className="h-8"
+              value={defaultMins}
+              onChange={(e) => {
+                const mins = Number(e.target.value);
+                setDefaultMins(mins);
+                setRows(rows.map((r) => (r.endGuessed ? { ...r, end: addMinutes(r.start, mins) } : r)));
+              }}
+            >
+              {[60, 90, 120, 180, 240].map((m) => (
+                <option key={m} value={m}>
+                  {m % 60 ? `${m / 60} hours` : m === 60 ? "1 hour" : `${m / 60} hours`}
+                </option>
+              ))}
+            </Select>
+          </span>
+        </label>
+      )}
 
       {/* Desktop table */}
       <div className="scrollbar-thin -mx-5 hidden overflow-x-auto md:block">
@@ -284,6 +384,7 @@ function Review({
                 </td>
                 <td className="py-1.5 pr-2">
                   <UnitSelect row={r} units={data.units} newCodes={newCodes} onChange={(p) => patch(r.id, p)} />
+                  {r.lecturer && <p className="mt-0.5 truncate pl-1 text-[11px] text-faint">👤 {r.lecturer}</p>}
                 </td>
                 <td className="py-1.5 pr-2">
                   <WhereInput r={r} onChange={(p) => patch(r.id, p)} />
@@ -370,7 +471,10 @@ function WhereInput({ r, onChange }: { r: ParsedRow; onChange: (p: Partial<Parse
         type="button"
         title={online ? "Online class (click for physical)" : "Physical class (click for online)"}
         onClick={() => onChange({ mode: online ? "physical" : "online" })}
-        className={cn("flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border", online ? "border-accent/40 bg-accent/10 text-accent" : "border-line-strong text-muted")}
+        className={cn(
+          "flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border",
+          online ? "border-accent/40 bg-accent/10 text-accent" : "border-line-strong text-muted",
+        )}
       >
         {online ? <Video size={14} /> : <MapPin size={14} />}
       </button>
@@ -385,7 +489,11 @@ function WhereInput({ r, onChange }: { r: ParsedRow; onChange: (p: Partial<Parse
 
 function DaySelect({ value, onChange }: { value: DayIndex | null; onChange: (d: DayIndex | null) => void }) {
   return (
-    <Select className={cn("h-8 w-full min-w-[112px]", value === null && "border-warn/60")} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : (Number(e.target.value) as DayIndex))}>
+    <Select
+      className={cn("h-8 w-full min-w-[112px]", value === null && "border-warn/60")}
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value === "" ? null : (Number(e.target.value) as DayIndex))}
+    >
       <option value="">Day?</option>
       {DAYS.map((d, i) => (
         <option key={d} value={i}>

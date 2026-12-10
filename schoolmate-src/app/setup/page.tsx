@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 
 const STEPS = [
   { id: "semester", label: "Semester & breaks" },
-  { id: "units", label: "Units" },
   { id: "timetable", label: "Timetable" },
+  { id: "units", label: "Units" },
   { id: "events", label: "Deadlines" },
 ] as const;
 type Step = (typeof STEPS)[number]["id"];
@@ -77,10 +77,17 @@ export default function SetupPage() {
             <BreaksEditor />
           </>
         )}
-        {step === "units" && <UnitsEditor />}
+        {step === "units" && (
+          <>
+            {data.units.length > 0 && data.timetable.length > 0 && (
+              <p className="text-[13px] text-muted">Pulled from your timetable. Fix any names, add missing lecturers and pick colours.</p>
+            )}
+            <UnitsEditor />
+          </>
+        )}
         {step === "timetable" && (
           <>
-            <TimetableImport />
+            <TimetableImport onNext={() => go("units")} />
             <TimetableEditor />
           </>
         )}

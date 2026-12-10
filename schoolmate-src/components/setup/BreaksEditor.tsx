@@ -22,7 +22,7 @@ export function BreaksEditor() {
 
   const add = () => {
     const start = toISODate(new Date());
-    setEditing({ id: uid(), name: "", start, end: toISODate(addDays(new Date(), 13)), extendSemester: true });
+    setEditing({ id: uid(), name: "", start, end: toISODate(addDays(new Date(), 13)), extendSemester: false });
   };
 
   return (
@@ -32,7 +32,7 @@ export function BreaksEditor() {
           <h3 className="flex items-center gap-2 text-[15px] font-semibold">
             <Palmtree size={17} className="text-accent" /> Breaks
           </h3>
-          <p className="mt-0.5 text-[13px] text-muted">Christmas, strikes, reading weeks. No regular classes happen on these days.</p>
+          <p className="mt-0.5 text-[13px] text-muted">Holidays, strikes… classes on these days don’t count.</p>
         </div>
         <Button variant="outline" size="sm" onClick={add}>
           <Plus size={14} /> Add break
@@ -54,8 +54,7 @@ export function BreaksEditor() {
                     {fmt(b.start)} → {fmt(b.end)} · {plural(breakLength(b), "day")}
                   </p>
                   <p className="text-xs text-faint">
-                    {plural(lost, "class", "classes")} off ·{" "}
-                    {b.extendSemester ? "semester pushed back to make up for it" : "those classes are just gone (no make-up)"}
+                    {plural(lost, "class", "classes")} ignored{b.extendSemester ? " · end date pushed back" : ""}
                   </p>
                 </div>
                 <Button variant="ghost" size="icon-sm" onClick={() => setEditing(b)} aria-label={`Edit ${b.name}`}>
@@ -69,7 +68,7 @@ export function BreaksEditor() {
 
       {sem && effEnd && effEnd !== sem.endDate && (
         <p className="mt-4 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
-          Semester now ends <span className="font-medium text-fg">{fmt(effEnd)}</span> instead of {fmt(sem.endDate)} because of breaks.
+          Semester now ends <span className="font-medium text-fg">{fmt(effEnd)}</span> (was {fmt(sem.endDate)}).
         </p>
       )}
 
@@ -135,10 +134,8 @@ function BreakModal({ b, isNew, onClose }: { b: Break; isNew: boolean; onClose: 
             <Checkbox checked={d.extendSemester} onChange={() => setD({ ...d, extendSemester: !d.extendSemester })} label="Push the semester end back" />
           </span>
           <span className="text-[13px]">
-            <span className="font-medium">Push the semester end date back by this long</span>
-            <span className="block text-xs text-muted">
-              Tick it if the uni extends the semester to make up the time (usual for Christmas). Untick it if those classes are just lost (common with strikes). Lost classes shrink your total, and your skip budget with it.
-            </span>
+            <span className="font-medium">Push the semester end back {plural(breakLength(d), "day")}</span>
+            <span className="block text-xs text-muted">Ignore if your school re-programmed the calendar themselves.</span>
           </span>
         </label>
       </div>

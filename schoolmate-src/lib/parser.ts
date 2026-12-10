@@ -30,13 +30,20 @@ export interface ParsedRow {
   kind: SlotKind;
   mode: ClassMode;
   link: string;
+  lecturer: string;
+  endGuessed: boolean;
   source: string;
 }
 
 interface TimeRange {
   start: string;
   end: string;
+  /** The timetable only gave a start time, so the end is our default class length. */
+  guessed?: boolean;
 }
+
+/** Length given to classes whose timetable entry only shows a start time. */
+export const DEFAULT_CLASS_MINUTES = 180;
 
 /* ------------------------------------------------------------------ days */
 
@@ -141,7 +148,7 @@ function findSingleTime(text: string): string | null {
   return h <= 23 ? hhmm(h, 0) : null;
 }
 
-function addMinutes(t: string, mins: number) {
+export function addMinutes(t: string, mins: number) {
   const [h, m] = t.split(":").map(Number);
   const total = Math.min(23 * 60 + 59, h * 60 + m + mins);
   return hhmm(Math.floor(total / 60), total % 60);
@@ -233,6 +240,22 @@ function strip(text: string, parts: string[]) {
   return out;
 }
 
+const LECTURER_RE = /\b(?:Dr|Prof|Professor|Mr|Mrs|Ms|Miss|Madam|Mdm|Eng)\.?\s+(?:[A-Z]\.\s*)*[A-Z][a-z'’-]+(?:\s+(?:[A-Z]\.\s*)*[A-Z][a-z'’-]+){0,2}/;
+const NOT_A_NAME = /^(?:Lab|Laboratory|Hall|Room|Computer|Complex|Theatre|Block|Online|Zoom|Lecture|Tutorial|Practical|Science|Main|Networking|Maths|Venue)$/;
+
+/** "Dr. Wanjiru Kamau" from a timetable cell (titles keep it from grabbing random capitalised words). */
+export function findLecturer(text: string): string {
+  const m = LECTURER_RE.exec(text);
+  if (!m) return "";
+  const words = m[0].split(/\s+/);
+  const keep: string[] = [words[0]];
+  for (const w of words.slice(1)) {
+    if (NOT_A_NAME.test(w)) break;
+    keep.push(w);
+  }
+  return keep.length > 1 ? keep.join(" ") : "";
+}
+
 const KIND_WORDS = /\b(?:lecture|lec|lab|tutorial|tut|practical|prac|class|session)s?\b\.?/gi;
 
 /* ------------------------------------------------------------------ text → grid */
@@ -258,7 +281,7 @@ export function textToGrid(text: string): Grid {
 interface Header {
   rowIndex: number;
   days: Map<number, DayIndex>;
-  times: Map<number, TimeRange>;
+  times: Map<number, TimeRange & { colEnd: string }>;
   venueCol: number;
   lecturerCol: number;
   nameCol: number;
@@ -286,16 +309,18 @@ function detectHeader(grid: Grid): Header | null {
       if (/^(?:unit|course|subject|module)?\s*(?:name|title)$/i.test(cell.trim())) nameCol = i;
     });
     if (days.size >= 2 || starts.size >= 2 || venueCol >= 0) {
-      // Resolve header times that only give a start ("8:00 | 9:00 | 10:00") using the next column.
+      // Header times that only give a start ("8:00 | 9:00 | 10:00"): a class in one column gets the
+      // default length; a merged cell spanning columns runs until the column after its last one.
       const cols = [...starts.keys()].sort((a, b) => a - b);
-      const times = new Map<number, TimeRange>();
+      const times = new Map<number, TimeRange & { colEnd: string }>();
       cols.forEach((c, k) => {
         const v = starts.get(c)!;
-        if (typeof v !== "string") times.set(c, v);
+        if (typeof v !== "string") times.set(c, { ...v, colEnd: v.end });
         else {
           const next = starts.get(cols[k + 1]);
           const nextStart = next ? (typeof next === "string" ? next : next.start) : null;
-          times.set(c, { start: v, end: nextStart && nextStart > v ? nextStart : addMinutes(v, 60) });
+          const colEnd = nextStart && nextStart > v ? nextStart : addMinutes(v, 60);
+          times.set(c, { start: v, end: addMinutes(v, DEFAULT_CLASS_MINUTES), guessed: true, colEnd });
         }
       });
       return { rowIndex: r, days: days.size >= 2 ? days : new Map(), times: times.size >= 2 ? times : new Map(), venueCol, lecturerCol, nameCol };
@@ -355,8 +380,8 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
   const rowLabelTime = (r: number): TimeRange | null => {
     const start = rowStarts.get(r);
     if (!start) return null;
-    const later = [...rowStarts.entries()].filter(([k, v]) => k > r && v > start).sort((a, b) => a[0] - b[0])[0];
-    return { start, end: later ? later[1] : addMinutes(start, 60) };
+    // Row labels can't tell how many rows a class spans, so use the default class length.
+    return { start, end: addMinutes(start, DEFAULT_CLASS_MINUTES), guessed: true };
   };
 
   grid.forEach((rawRow, r) => {
@@ -372,7 +397,12 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
     const rowDayCell = row.findIndex((c) => c !== SPAN && findDay(c) !== null && (isDayOnly(c) || !findUnits(c, units).length));
     const rowDay = rowDayCell >= 0 ? findDay(row[rowDayCell]) : null;
     const rowTimeCell = row.findIndex((c) => c !== SPAN && !!findTimeRange(c));
-    const rowTime = rowTimeCell >= 0 ? findTimeRange(row[rowTimeCell]) : rowLabelTime(r);
+    const singleCell = row.find((c) => c !== SPAN && c.length < 14 && !!findSingleTime(c));
+    const rowTime: TimeRange | null =
+      rowTimeCell >= 0
+        ? findTimeRange(row[rowTimeCell])
+        : (rowLabelTime(r) ??
+          (singleCell ? { start: findSingleTime(singleCell)!, end: addMinutes(findSingleTime(singleCell)!, DEFAULT_CLASS_MINUTES), guessed: true } : null));
 
     if (!unitCells.length) {
       if (rowDay !== null) currentDay = rowDay;
@@ -402,14 +432,22 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
       if (!time && header?.times.has(i)) {
         const first = header.times.get(i)!;
         let last = first;
-        for (let j = i + 1; row[j] === SPAN; j++) if (header.times.has(j)) last = header.times.get(j)!;
-        time = { start: first.start, end: last.end };
+        let spans = false;
+        for (let j = i + 1; row[j] === SPAN; j++) {
+          spans = true;
+          if (header.times.has(j)) last = header.times.get(j)!;
+        }
+        time = spans ? { start: first.start, end: last.colEnd } : { start: first.start, end: first.end, guessed: first.guessed };
       }
       time = time ?? rowTime ?? (header?.days.size ? currentTime : null);
 
+      // Lecturer: from the cell, a "Lecturer" column, or (in list rows) another cell.
+      const lecturerCell = header && header.lecturerCol >= 0 && row[header.lecturerCol] && row[header.lecturerCol] !== SPAN ? clean(row[header.lecturerCol]) : "";
+      const lecturer = findLecturer(cell) || lecturerCell || (listLike ? texts.map(findLecturer).find(Boolean) ?? "" : "");
+
       // Leftover text in the unit's own cell (after removing code, name, day, time, lecturer).
       const timeMatch = findTimeRange(cell)?.match ?? "";
-      const baseLeft = strip(cell, [timeMatch, ...lecturers]).replace(DAY_WORD, " ");
+      const baseLeft = strip(cell, [timeMatch, ...lecturers, lecturer]).replace(DAY_WORD, " ");
 
       for (const hit of hits) {
         let left = strip(baseLeft, hits.map((h) => h.match));
@@ -454,7 +492,9 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
               k !== header?.nameCol &&
               !isDayOnly(c) &&
               !findTimeRange(c) &&
+              !(c.length < 14 && findSingleTime(c)) &&
               !lecturers.some((l) => c.includes(l)) &&
+              !(lecturer && c.includes(lecturer)) &&
               !/^(?:dr|prof|mr|mrs|ms|miss)\b\.?/i.test(c) &&
               c.length <= 40
           );
@@ -464,7 +504,11 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
 
         const rowText = texts.join(" ");
         const link = URL_RE.exec(cell)?.[0] ?? URL_RE.exec(rowText)?.[0] ?? "";
-        const online = !!link || ONLINE_RE.test(cell) || ONLINE_RE.test(venue);
+        const online =
+          !!link ||
+          ONLINE_RE.test(cell) ||
+          ONLINE_RE.test(venue) ||
+          (listLike && row.some((c, k) => k !== i && c !== SPAN && c.length <= 40 && ONLINE_RE.test(c)));
         if (online) venue = "";
 
         const entry: ParsedRow = {
@@ -472,7 +516,9 @@ export function parseGrid(grid: Grid, units: Unit[]): ParsedRow[] {
           include: day !== null && !!time,
           day,
           start: time?.start ?? "08:00",
-          end: time?.end ?? "10:00",
+          end: time?.end ?? addMinutes("08:00", DEFAULT_CLASS_MINUTES),
+          endGuessed: !time || !!time.guessed,
+          lecturer,
           code: hit.code,
           unitId: hit.unitId,
           name: name || hit.code,

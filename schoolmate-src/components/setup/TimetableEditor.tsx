@@ -6,7 +6,7 @@ import { deleteSlot, saveSlot } from "@/lib/actions";
 import { update, useData } from "@/lib/store";
 import type { DayIndex, Slot, SlotKind } from "@/lib/types";
 import { DAYS, fmtRange, tint, uid } from "@/lib/utils";
-import { ModeFields, WhereLabel } from "../classes";
+import { extractLink, ModeFields, WhereLabel } from "../classes";
 import { Button, Card, EmptyState, Field, Input, Modal, Select } from "../ui";
 
 export function TimetableEditor() {
@@ -52,7 +52,7 @@ export function TimetableEditor() {
         <EmptyState
           icon={<CalendarRange size={18} />}
           title="Empty timetable"
-          body={data.units.length ? "Import it above, or add classes one by one." : "Add a unit first (or import — units get created automatically)."}
+          body={data.units.length ? "Import it above, or add classes one by one." : "Import it above. Your units get created from it automatically."}
         />
       ) : (
         <div className="space-y-4">
@@ -126,7 +126,7 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
             variant="primary"
             disabled={!ok}
             onClick={() => {
-              saveSlot({ ...d, venue: d.mode === "physical" ? d.venue.trim() : "", link: d.mode === "online" ? d.link.trim() : "" });
+              saveSlot({ ...d, venue: d.mode === "physical" ? d.venue.trim() : "", link: d.mode === "online" ? (extractLink(d.link) ?? "") : "" });
               onClose();
             }}
           >
@@ -170,7 +170,7 @@ function SlotModal({ slot, isNew, onClose }: { slot: Slot; isNew: boolean; onClo
           </Field>
         </div>
         {d.end <= d.start && <p className="-mt-2 text-xs text-bad">End time must be after the start time.</p>}
-        <ModeFields mode={d.mode} venue={d.venue} link={d.link} onChange={(p) => setD({ ...d, ...p })} />
+        <ModeFields mode={d.mode} venue={d.venue} link={d.link} onChange={(p) => setD({ ...d, ...p })} linkLabel="Meeting link (if it’s the same every week)" />
       </div>
     </Modal>
   );
