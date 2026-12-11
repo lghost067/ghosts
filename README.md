@@ -31,11 +31,6 @@ python3 -m http.server 8000
 
 The live link above comes from GitHub Pages. To set it up on your own copy:
 
-1. The repo must be **public**, because free GitHub accounts can't use Pages on private repos. Use Settings → General → Change visibility.
-2. Go to Settings → Pages → **Deploy from a branch**, pick the branch, choose `/ (root)`, then Save.
-3. Wait about a minute. Every push redeploys automatically, and you can watch progress in the **Actions** tab.
-
-If you still get a 404 right after a deploy, your browser is showing an old copy. Hard refresh with Ctrl+Shift+R, or open the link in a private window.
 
 ## What it does
 
