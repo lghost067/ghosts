@@ -16,7 +16,7 @@ On phones it works like an app: the preview and timeline stay on screen while th
 A semester planner and attendance skip calculator: **https://lghost067.github.io/ghosts/schoolmate/**
 Source in [`schoolmate-src/`](schoolmate-src/), built site in `schoolmate/`.
 
-## Run it yourself
+## Run it yourself (ghost cut)
 
 Option A: open `index.html` in Chrome, Edge or Firefox.
 
