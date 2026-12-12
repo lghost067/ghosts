@@ -134,6 +134,10 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
+- **Start the next session here:** the user's Today shows "Week 14 of 14" on 12 Dec, but the semester really ends
+  29 Jan with a break 23 Dec – 4 Jan (so the semester ring says 68%). Likely the semester's `teachingWeeks` (14) is
+  lower than the dates span, so the week label clamps at 14 and attendance totals (classes/week × weeks) may be too
+  low. Investigate with the user's screenshots before changing anything (it may be a setting, not a bug).
 - Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, then 4 loading screen, 6 GPA, 7 progress
   graph, 5 study planner. Decisions are written in the issue.
 - Other ideas mentioned but not started: reminders before CATs/deadlines, "import as one-off events" for
