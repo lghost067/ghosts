@@ -137,16 +137,14 @@ function SemesterRing({ data, now }: { data: AppData; now: Date }) {
         ? "The semester is over"
         : `${pct(p.value)} of the semester done, ${plural(p.daysLeft, "day")} left`;
   return (
-    <ProgressRing value={p.value} size={60} stroke={5} label={label} className="mt-0.5">
-      {p.state === "after" ? (
-        <span className="text-lg">🎉</span>
-      ) : (
-        <>
-          <span className="text-[14px] font-semibold tabular-nums">{pct(p.value, p.state)}</span>
-          <span className="mt-0.5 text-[9px] font-medium tracking-wide text-faint uppercase">{p.state === "before" ? "soon" : "done"}</span>
-        </>
-      )}
-    </ProgressRing>
+    <div className="mb-5 flex shrink-0 flex-col items-center gap-1 md:mb-7">
+      <ProgressRing value={p.value} size={60} stroke={5} label={label}>
+        {p.state === "after" ? <span className="text-lg">🎉</span> : <span className="text-[15px] font-semibold tabular-nums">{pct(p.value, p.state)}</span>}
+      </ProgressRing>
+      <span className="text-[10px] font-medium tracking-wide whitespace-nowrap text-faint uppercase" aria-hidden>
+        {p.state === "before" ? "starts soon" : p.state === "after" ? "semester done" : "of semester"}
+      </span>
+    </div>
   );
 }
 
