@@ -1,13 +1,17 @@
 "use client";
 
+import { addMonths } from "date-fns";
 import { CalendarRange, Check, GraduationCap, Sparkles, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ProfileAvatar } from "@/components/profile";
+import { ProgressRing } from "@/components/ProgressRing";
 import { Button, Card, Field, Input, SectionTitle, Segmented, Select } from "@/components/ui";
 import { createProfile, removeProfile, updateProfile } from "@/lib/actions";
 import { useAccount } from "@/lib/account";
 import { convertLength, courseEnd, courseYears, formatMonth, ordinal, profileSummary, TERM_LABEL } from "@/lib/profile";
+import { useNow } from "@/lib/hooks";
+import { courseProgress, formatMonths, pct } from "@/lib/progress";
 import { useData } from "@/lib/store";
 import type { Profile, TermSystem } from "@/lib/types";
 
@@ -40,7 +44,7 @@ function NoProfile() {
           <GraduationCap size={15} className="mt-0.5 shrink-0 text-accent" /> Your uni, course and year in one place
         </li>
         <li className="flex items-start gap-2">
-          <CalendarRange size={15} className="mt-0.5 shrink-0 text-accent" /> When your course started and how long it is (for course progress, coming soon)
+          <CalendarRange size={15} className="mt-0.5 shrink-0 text-accent" /> A course progress ring: how far through your degree you are
         </li>
       </ul>
       <Button variant="primary" className="mt-6" onClick={createProfile}>
@@ -53,7 +57,6 @@ function NoProfile() {
 
 function ProfileEditor({ p }: { p: Profile }) {
   const a = useAccount();
-  const end = courseEnd(p);
   const summary = profileSummary(p);
   const accountName = a.user?.name?.trim();
 
@@ -64,9 +67,10 @@ function ProfileEditor({ p }: { p: Profile }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold tracking-tight">{p.name.trim() || "Your name"}</p>
           <p className="text-[13px] break-words text-muted">{summary || "Add your uni, course and year below"}</p>
-          {end && <p className="mt-0.5 text-xs text-faint">Finishing around {formatMonth(end)} 🎓</p>}
         </div>
       </Card>
+
+      <CourseProgressCard p={p} />
 
       <Card className="space-y-4 p-5">
         <SectionTitle icon={<UserRound size={14} />}>About you</SectionTitle>
@@ -123,6 +127,54 @@ function ProfileEditor({ p }: { p: Profile }) {
         </Button>
       </Card>
     </>
+  );
+}
+
+/** How far through the whole course you are. Needs the course start and length from "Your course" below. */
+function CourseProgressCard({ p }: { p: Profile }) {
+  const now = useNow(60_000);
+  const prog = courseProgress(p, now);
+  if (!prog) {
+    return (
+      <div className="rounded-xl border border-dashed border-line-strong p-4 text-[13px] text-muted">
+        🎓 Add when your course started and how long it is (in <span className="font-medium text-fg">Your course</span> below) to see your course progress.
+      </div>
+    );
+  }
+  const termWord = TERM_LABEL[p.termSystem].replace(/s$/, "");
+  const label =
+    prog.state === "before"
+      ? `Your course starts in ${prog.daysToStart} days`
+      : prog.state === "after"
+        ? "Course complete"
+        : `${pct(prog.value)} of your course done, ${formatMonths(prog.monthsLeft)} to go`;
+  return (
+    <Card className="flex items-center gap-4 p-5">
+      <ProgressRing value={prog.value} size={88} stroke={7} label={label}>
+        {prog.state === "after" ? (
+          <span className="text-2xl">🎓</span>
+        ) : (
+          <>
+            <span className="text-xl font-semibold tabular-nums">{pct(prog.value, prog.state)}</span>
+            <span className="mt-1 text-[10px] font-medium tracking-wide text-faint uppercase">{prog.state === "before" ? "soon" : "done"}</span>
+          </>
+        )}
+      </ProgressRing>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-medium tracking-wide text-muted uppercase">Course progress</p>
+        <p className="mt-0.5 text-[15px] font-semibold tracking-tight">
+          {prog.state === "before"
+            ? `Starts in ${prog.daysToStart} day${prog.daysToStart === 1 ? "" : "s"}`
+            : prog.state === "after"
+              ? "Course complete 🎉"
+              : `${termWord} ${prog.term} of ${prog.termCount}`}
+        </p>
+        <p className="mt-0.5 text-xs text-muted">
+          {formatMonth(prog.start)} → {formatMonth(addMonths(prog.endExclusive, -1))}
+        </p>
+        {prog.state === "during" && <p className="mt-0.5 text-xs text-faint">About {formatMonths(prog.monthsLeft)} to go</p>}
+      </div>
+    </Card>
   );
 }
 

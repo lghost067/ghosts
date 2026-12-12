@@ -15,6 +15,8 @@ import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/componen
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
 import { firstName } from "@/lib/profile";
+import { pct, semesterProgress } from "@/lib/progress";
+import { ProgressRing } from "@/components/ProgressRing";
 import { clearAll, useData } from "@/lib/store";
 import type { AppData } from "@/lib/types";
 import { cn, fmtRange, minutesOf, plural, tint, toISODate } from "@/lib/utils";
@@ -54,15 +56,20 @@ export default function TodayPage() {
     <>
       {data.isSample && <SampleBanner />}
       <BackupBanner />
-      <PageHeader
-        title={`${greeting(now)}${firstName(data.profile) ? `, ${firstName(data.profile)}` : ""} 👋`}
-        subtitle={
-          <>
-            {format(now, "EEEE, d MMMM")}
-            {weekLabel && <span className="text-faint"> · {weekLabel}</span>}
-          </>
-        }
-      />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <PageHeader
+            title={`${greeting(now)}${firstName(data.profile) ? `, ${firstName(data.profile)}` : ""} 👋`}
+            subtitle={
+              <>
+                {format(now, "EEEE, d MMMM")}
+                {weekLabel && <span className="text-faint"> · {weekLabel}</span>}
+              </>
+            }
+          />
+        </div>
+        <SemesterRing data={data} now={now} />
+      </div>
 
       {!semester || data.units.length === 0 ? (
         <Card>
@@ -116,6 +123,30 @@ export default function TodayPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** How far through the semester we are (by calendar days). Everyone with a semester gets it: no profile needed. */
+function SemesterRing({ data, now }: { data: AppData; now: Date }) {
+  const p = semesterProgress(data, now);
+  if (!p) return null;
+  const label =
+    p.state === "before"
+      ? `The semester starts in ${plural(p.daysToStart, "day")}`
+      : p.state === "after"
+        ? "The semester is over"
+        : `${pct(p.value)} of the semester done, ${plural(p.daysLeft, "day")} left`;
+  return (
+    <ProgressRing value={p.value} size={60} stroke={5} label={label} className="mt-0.5">
+      {p.state === "after" ? (
+        <span className="text-lg">🎉</span>
+      ) : (
+        <>
+          <span className="text-[14px] font-semibold tabular-nums">{pct(p.value, p.state)}</span>
+          <span className="mt-0.5 text-[9px] font-medium tracking-wide text-faint uppercase">{p.state === "before" ? "soon" : "done"}</span>
+        </>
+      )}
+    </ProgressRing>
   );
 }
 

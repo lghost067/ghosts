@@ -57,6 +57,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek`). Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
 | `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
 | `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events, profile). |
+| `lib/progress.ts` | Progress rings: `semesterProgress()` (calendar days from start to `effectiveEndDate`) and `courseProgress()` (start month → end of the last month), `pct()` never shows 100% while still going. Drawn by `components/ProgressRing.tsx`. |
 | `lib/profile.ts` | Profile helpers: `normalizeProfile`, course length conversion between semesters/trimesters/years (`MONTHS_PER`: 6/4/12), `courseEnd()`, initials and first name. |
 | `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
 | `lib/firebase-config.ts` | Reads `.env.production` (committed; web config is public by design). |
@@ -108,6 +109,8 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - `profile: Profile | null`. null = no profile. Every field is optional and **no account is needed** (it syncs like everything else when signed in).
 - Course length is counted in the uni's own terms: semesters, trimesters or years (years can be x.5). Switching converts the length.
 - "Erase everything" and "Load sample data" keep the profile (like settings). "Sign out and remove my data from this device" removes it. Remove it from its own page.
+- Rings (#2, #3): the semester ring on Today is for everyone with a semester. The course ring is on Profile and needs
+  the course start and length.
 - Found from the phone top bar (initials circle), the desktop sidebar and Settings. Today greets you by first name.
 
 **Privacy**
@@ -131,7 +134,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
-- Issue #6 (new features, one at a time): 1 profiles ✅, then 2 semester ring, 3 course ring, 4 loading screen, 6 GPA, 7 progress
+- Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, then 4 loading screen, 6 GPA, 7 progress
   graph, 5 study planner. Decisions are written in the issue.
 - Other ideas mentioned but not started: reminders before CATs/deadlines, "import as one-off events" for
   orientation/welcome-week schedules, a committed browser test suite, an offline-install service worker.
