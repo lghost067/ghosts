@@ -43,7 +43,7 @@ export default function TodayPage() {
     const todayIso = toISODate(now);
     const brk = breakOn(data, todayIso);
     if (isBefore(now, start)) weekLabel = `Starts in ${plural(differenceInCalendarDays(start, now), "day")}`;
-    else if (isAfter(now, addDays(end, 1))) weekLabel = "Semester over 🎉";
+    else if (isAfter(now, addDays(end, 1))) weekLabel = "Semester over";
     else if (brk) weekLabel = `🏖️ ${brk.name}`;
     else {
       // Same teaching-week numbers as the calendar and "runs in weeks".
@@ -142,7 +142,7 @@ function SemesterRing({ data, now }: { data: AppData; now: Date }) {
         {p.state === "after" ? <span className="text-lg">🎉</span> : <span className="text-[15px] font-semibold tabular-nums">{pct(p.value, p.state)}</span>}
       </ProgressRing>
       <span className="text-[10px] font-medium tracking-wide whitespace-nowrap text-faint uppercase" aria-hidden>
-        {p.state === "before" ? "starts soon" : p.state === "after" ? "semester done" : "of semester"}
+        {p.state === "before" ? "starts soon" : p.state === "after" ? "all done" : "of semester"}
       </span>
     </div>
   );
