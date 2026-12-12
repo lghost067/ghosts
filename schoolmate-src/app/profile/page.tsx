@@ -174,7 +174,7 @@ function CourseCard({ p }: { p: Profile }) {
             { value: "years", label: "Years" },
           ]}
         />
-        <p className="mt-1.5 text-xs text-faint">Most public unis use semesters (2 a year). Many private ones use trimesters (3 a year).</p>
+        <p className="mt-1.5 text-xs text-faint">Most public unis use semesters (2 a year). Many private ones use trimesters (3 a year). Some courses just count in years.</p>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
