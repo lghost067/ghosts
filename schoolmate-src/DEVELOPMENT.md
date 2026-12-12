@@ -52,11 +52,12 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 
 | File | What it does |
 |---|---|
-| `lib/types.ts` | Data model: `AppData` (semester, units, timetable slots, exceptions, extras, breaks, absences, events, settings). |
+| `lib/types.ts` | Data model: `AppData` (semester, units, timetable slots, exceptions, extras, breaks, absences, events, settings, optional `profile`). |
 | `lib/store.ts` | localStorage store (`useData`, `update`, `setData`). `normalize()` fills defaults for old data and **keeps unknown fields** (so data from a newer version survives older clients). `onLocalChange` feeds sync. |
 | `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek`). Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
 | `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
-| `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events). |
+| `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events, profile). |
+| `lib/profile.ts` | Profile helpers: `normalizeProfile`, course length conversion between semesters/trimesters/years (`MONTHS_PER`: 6/4/12), `courseEnd()`, initials and first name. |
 | `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
 | `lib/firebase-config.ts` | Reads `.env.production` (committed; web config is public by design). |
 | `lib/table.ts` | **Table rebuilder:** PDF border lines (stroked or thin filled rects) → real cells incl. merged ones, with lines in order and bold kept. Word tables via rowspan/colspan. |
@@ -64,7 +65,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/parser.ts` | Timetable reader. `parseTables()` (rebuilt tables: time-major, day-major, list exports) with `readCell()` reading each box by line role; `parseGrid()`/`parseText()` = older line-based fallback for borderless/pasted text. |
 | `lib/sample.ts` | Sample semester (relative to today) + empty data. |
 | `components/` | `AppShell` (nav, account chip), `WeekView`/`MonthView`/`AgendaView`, `classes.tsx` (class sheet: skip, move/cancel/venue-online, meeting link, extra class form), `events.tsx`, `EventEditor`, `account.tsx`, `setup/*` (semester, breaks, units, timetable editor, **TimetableImport** review screen with group picker). |
-| `app/` | Routes: `/` Today, `/attendance`, `/calendar`, `/setup`, `/settings`, `/account`. |
+| `app/` | Routes: `/` Today, `/attendance`, `/calendar`, `/setup`, `/settings`, `/account`, `/profile`. |
 | `firebase/firestore.rules` | Each user reads/writes only their own doc. **Publish manually** in the Firebase console when changed. |
 | `scripts/test-import.mts`, `test/fixtures/` | Import tests. Fixtures use made-up names; answers are in `expected.json`, `*.expected.json` and inline cases. |
 
@@ -103,6 +104,12 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   breaks/exceptions/extras (see `fromCloud`).
 - Sign out offers "remove my data from this device" for shared computers. Delete account removes the cloud doc too.
 
+**Profiles** (issue #6 has the full plan for 1–7; build them one at a time)
+- `profile: Profile | null`. null = no profile. Every field is optional and **no account is needed** (it syncs like everything else when signed in).
+- Course length is counted in the uni's own terms: semesters, trimesters or years (years can be x.5). Switching converts the length.
+- "Erase everything" and "Load sample data" keep the profile (like settings). "Sign out and remove my data from this device" removes it. Remove it from its own page.
+- Found from the phone top bar (initials circle), the desktop sidebar and Settings. Today greets you by first name.
+
 **Privacy**
 - **Never commit real timetables** (they contain real names). Test them locally only. Fixtures must use made-up names.
 - The repo is public.
@@ -124,7 +131,9 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
-- Ideas mentioned but not started: reminders before CATs/deadlines, a GPA tracker, "import as one-off events" for
+- Issue #6 (new features, one at a time): 1 profiles ✅, then 2 semester ring, 3 course ring, 4 loading screen, 6 GPA, 7 progress
+  graph, 5 study planner. Decisions are written in the issue.
+- Other ideas mentioned but not started: reminders before CATs/deadlines, "import as one-off events" for
   orientation/welcome-week schedules, a committed browser test suite, an offline-install service worker.
 
 ## Working with the user

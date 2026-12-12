@@ -17,6 +17,7 @@ export function emptyData(settings: Settings = DEFAULT_SETTINGS): AppData {
     absences: [],
     events: [],
     settings,
+    profile: null,
   };
 }
 
@@ -177,6 +178,7 @@ export function sampleData(now = new Date()): AppData {
     absences,
     events,
     settings: DEFAULT_SETTINGS,
+    profile: null,
   };
 }
 

@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Avatar, SyncIcon, syncLabel } from "@/components/account";
 import { PageHeader } from "@/components/PageHeader";
+import { ProfileLink } from "@/components/profile";
 import { useAccount } from "@/lib/account";
 import { useNow } from "@/lib/hooks";
 import { Button, Card, Input, SectionTitle, Segmented } from "@/components/ui";
@@ -45,6 +46,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Everything is stored in this browser. No account, no server." />
+      <ProfileLink variant="card" />
       <AccountCard />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card className="space-y-5 p-5">

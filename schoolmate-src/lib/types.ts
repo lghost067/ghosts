@@ -115,6 +115,23 @@ export interface Settings {
   theme: ThemeMode;
 }
 
+export type TermSystem = "semesters" | "trimesters" | "years";
+
+/** Optional "about you" details. Everything in it is optional, and no account is needed. */
+export interface Profile {
+  name: string;
+  university: string;
+  course: string;
+  /** 1 = first year. null = not set. */
+  yearOfStudy: number | null;
+  /** When the course started: yyyy-MM ("" = not set). */
+  courseStart: string;
+  /** How long the course is, counted in `termSystem` units (years can be x.5). null = not set. */
+  courseLength: number | null;
+  /** What the uni counts in: public unis mostly use semesters, many private ones trimesters. */
+  termSystem: TermSystem;
+}
+
 export interface AppData {
   version: 1;
   isSample: boolean;
@@ -127,4 +144,6 @@ export interface AppData {
   absences: Absence[];
   events: SchoolEvent[];
   settings: Settings;
+  /** null = no profile (the default: profiles are optional). */
+  profile: Profile | null;
 }

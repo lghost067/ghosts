@@ -211,6 +211,7 @@ function fromCloud(json: string): AppData {
   const absById = new Map(local.absences.map((a) => [a.id, a]));
   return {
     ...data,
+    profile: data.profile ?? local.profile,
     breaks: local.breaks,
     exceptions: local.exceptions.filter((x) => data.timetable.some((t) => t.id === x.slotId)),
     extras: local.extras.filter((x) => data.units.some((u) => u.id === x.unitId)),

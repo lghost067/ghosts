@@ -8,6 +8,7 @@ import { useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AccountBoot, AccountChip, Avatar, SyncIcon } from "./account";
 import { EventEditorProvider, useEventEditor } from "./EventEditor";
+import { ProfileAvatar, ProfileLink } from "./profile";
 import { useAccount } from "@/lib/account";
 import { Button } from "./ui";
 
@@ -85,16 +86,18 @@ function Sidebar() {
           </Link>
         ))}
       </nav>
-      <div className="mt-auto">
+      <div className="mt-auto space-y-1">
+        <ProfileLink />
         <AccountChip />
       </div>
     </aside>
   );
 }
 
-/** Phones: logo + account button (the bottom bar is full). */
+/** Phones: logo + profile and account buttons (the bottom bar is full). */
 function MobileTopBar() {
   const a = useAccount();
+  const data = useData();
   return (
     <div className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
       <Link href="/" className="flex items-center gap-2">
@@ -103,16 +106,21 @@ function MobileTopBar() {
         </span>
         <span className="text-[15px] font-semibold tracking-tight">Schoolmate</span>
       </Link>
-      {a.configured && (
-        <Link href="/account" aria-label="Account" className="flex items-center gap-1.5 rounded-full border border-line py-1 pr-1 pl-2.5 text-xs text-muted">
-          <SyncIcon a={a} size={12} />
-          {a.user ? (
-            <Avatar user={a.user} size={24} />
-          ) : (
-            <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-fg">Sign in</span>
-          )}
+      <div className="flex items-center gap-2">
+        <Link href="/profile" aria-label="Profile" className="rounded-full">
+          <ProfileAvatar profile={data?.profile ?? null} size={30} />
         </Link>
-      )}
+        {a.configured && (
+          <Link href="/account" aria-label="Account" className="flex items-center gap-1.5 rounded-full border border-line py-1 pr-1 pl-2.5 text-xs text-muted">
+            <SyncIcon a={a} size={12} />
+            {a.user ? (
+              <Avatar user={a.user} size={24} />
+            ) : (
+              <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-fg">Sign in</span>
+            )}
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

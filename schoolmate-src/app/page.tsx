@@ -14,6 +14,7 @@ import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, teachingWeekOf, vi
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
+import { firstName } from "@/lib/profile";
 import { clearAll, useData } from "@/lib/store";
 import type { AppData } from "@/lib/types";
 import { cn, fmtRange, minutesOf, plural, tint, toISODate } from "@/lib/utils";
@@ -54,7 +55,7 @@ export default function TodayPage() {
       {data.isSample && <SampleBanner />}
       <BackupBanner />
       <PageHeader
-        title={`${greeting(now)} 👋`}
+        title={`${greeting(now)}${firstName(data.profile) ? `, ${firstName(data.profile)}` : ""} 👋`}
         subtitle={
           <>
             {format(now, "EEEE, d MMMM")}

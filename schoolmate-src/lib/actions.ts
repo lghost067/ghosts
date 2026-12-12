@@ -1,7 +1,8 @@
 "use client";
 
 import { absenceKey, type Occurrence } from "./schedule";
-import type { Absence, Break, ClassException, ExtraClass, SchoolEvent, Slot, Unit } from "./types";
+import type { Absence, Break, ClassException, ExtraClass, Profile, SchoolEvent, Slot, Unit } from "./types";
+import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
 import { toISODate, uid } from "./utils";
 
@@ -135,3 +136,17 @@ export function toggleEventDone(id: string) {
 }
 
 export { setData, update };
+
+/* ---------------- profile (optional, no account needed) */
+
+export function createProfile() {
+  update((d) => ({ profile: d.profile ?? { ...EMPTY_PROFILE } }));
+}
+
+export function updateProfile(patch: Partial<Profile>) {
+  update((d) => ({ profile: { ...(d.profile ?? EMPTY_PROFILE), ...patch } }));
+}
+
+export function removeProfile() {
+  update(() => ({ profile: null }));
+}

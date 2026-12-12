@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { AppData } from "./types";
 import { DEFAULT_SETTINGS, emptyData, sampleData } from "./sample";
+import { normalizeProfile } from "./profile";
 
 const KEY = "schoolmate:v1";
 
@@ -47,6 +48,7 @@ export function normalize(raw: unknown): AppData {
       status: e.status ?? "todo",
     })),
     settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
+    profile: normalizeProfile(r.profile),
   };
 }
 
@@ -128,15 +130,19 @@ export function update(fn: (d: AppData) => Partial<AppData>) {
   setData((d) => ({ ...d, ...fn(d) }));
 }
 
+/** The sample semester replaces your semester, not you: settings and profile stay. */
 export function resetToSample() {
-  setData({ ...sampleData(), settings: getSnapshot().settings });
+  const { settings, profile } = getSnapshot();
+  setData({ ...sampleData(), settings, profile });
 }
 
+/** "Erase everything" clears the semester data. Settings and profile stay (remove the profile from its own page). */
 export function clearAll() {
-  setData(emptyData(getSnapshot().settings));
+  const { settings, profile } = getSnapshot();
+  setData({ ...emptyData(settings), profile });
 }
 
-/** Wipe this device's copy entirely (used when signing out of a shared device). */
+/** Wipe this device's copy entirely, profile included (used when signing out of a shared device). */
 export function wipeDevice() {
   setData(emptyData(getSnapshot().settings), { source: "remote" });
 }

@@ -65,6 +65,7 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 | **Calendar** | A weekly time-block grid (day-by-day on phones), a month view, and an agenda with countdown badges, done checkboxes and filters for All, Assignments, CATs and Exams. |
 | **Setup** | 4 steps: semester dates and teaching weeks → units → timetable (**PDF/DOCX/text import** with a review table) → deadlines. |
 | **Settings** | Attendance threshold, counting method, dark/light theme, **Export/Import JSON** backup, and clearing or reloading the sample data. |
+| **Profile** | Optional, no account needed: your name (Today greets you by it), uni, course, year of study, and when your course started and how long it is, counted in **semesters, trimesters or years**. Saved on the device and synced if you sign in. |
 
 ### When the timetable gets chaotic
 
@@ -177,6 +178,7 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 | **Calendar** | A weekly time-block grid (day-by-day on phones), a month view, and an agenda with countdown badges, done checkboxes and filters for All, Assignments, CATs and Exams. |
 | **Setup** | 4 steps: semester dates and teaching weeks → units → timetable (**PDF/DOCX/text import** with a review table) → deadlines. |
 | **Settings** | Attendance threshold, counting method, dark/light theme, **Export/Import JSON** backup, and clearing or reloading the sample data. |
+| **Profile** | Optional, no account needed: your name (Today greets you by it), uni, course, year of study, and when your course started and how long it is, counted in **semesters, trimesters or years**. Saved on the device and synced if you sign in. |
 
 ### When the timetable gets chaotic
 
