@@ -1,7 +1,7 @@
 "use client";
 
 /** Reads an exam timetable file (Excel, PDF or Word) into grids for lib/exams.ts. Browser only. */
-import { tablesToGrids } from "./exams";
+import { extractedToGrids } from "./exams";
 import type { SheetGrid } from "./sheet";
 
 export async function readExamFile(file: File): Promise<SheetGrid[]> {
@@ -14,7 +14,7 @@ export async function readExamFile(file: File): Promise<SheetGrid[]> {
     const { extractFile } = await import("./extract");
     const out = await extractFile(file);
     if (!out.tables.length) throw new Error("Couldn’t find a table in that file. Exam timetables need to be tables (Excel works best).");
-    return tablesToGrids(out.tables);
+    return extractedToGrids(out);
   }
   if (/\.(jpe?g|png|heic|webp)$/.test(name) || file.type.startsWith("image/")) {
     throw new Error("Photos and screenshots can’t be read. Use the Excel, PDF or Word file the uni sent (or add your exams by hand).");

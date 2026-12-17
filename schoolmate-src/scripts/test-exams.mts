@@ -6,9 +6,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import mammoth from "mammoth";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { DOMParser } from "linkedom";
-import { extractDocxHtml } from "../lib/extract";
-import { guessCourse, matchUnit, parseExamTimetable, splitSubject, tablesToGrids, type ParsedExam } from "../lib/exams";
+import { extractDocxHtml, extractPdfDocument, type Extracted } from "../lib/extract";
+import type { OpCodes } from "../lib/table";
+import { extractedToGrids, guessCourse, matchUnit, parseExamTimetable, splitSubject, type ParsedExam } from "../lib/exams";
 import { readSpreadsheet, type SheetGrid } from "../lib/sheet";
 import type { Unit } from "../lib/types";
 
@@ -39,9 +41,28 @@ const COMP_Y1 = [
   "2027-01-21 14:00-16:00 SCS 114 | Maths found for Computer | QB3L11 | session",
 ];
 
+/** Any fixture as grids: Excel directly; PDF and Word through the same extractor the app uses. */
+async function grids(file: string): Promise<SheetGrid[]> {
+  const data = new Uint8Array(readFileSync(join(DIR, file)));
+  if (/\.xlsx?$/.test(file)) return readSpreadsheet(data);
+  let out: Extracted;
+  if (file.endsWith(".docx")) {
+    const html = (await mammoth.convertToHtml({ buffer: Buffer.from(data) })).value;
+    out = extractDocxHtml(new DOMParser().parseFromString(`<html><body>${html}</body></html>`, "text/html") as unknown as Document);
+  } else {
+    const task = pdfjs.getDocument({ data, fontExtraProperties: true });
+    try {
+      out = await extractPdfDocument((await task.promise) as never, pdfjs.OPS as unknown as OpCodes);
+    } finally {
+      await task.destroy();
+    }
+  }
+  return extractedToGrids(out);
+}
+
 async function dayBlocks(file: string) {
   console.log(`\n${file}`);
-  const t = parseExamTimetable(await readSpreadsheet(new Uint8Array(readFileSync(join(DIR, file)))), 2027);
+  const t = parseExamTimetable(await grids(file), 2027);
   ok(t.courses.join(" · ") === "Bsc (IT) Y1 S1 · Bsc (Comp) Y1 S1 · Bsc (Comp) Y2 S1 · Bsc (Maths) Y1 S1", `courses: ${t.courses.join(" · ")}`);
   const mine = t.exams.filter((e) => e.course === "Bsc (Comp) Y1 S1").map(row);
   ok(JSON.stringify(mine) === JSON.stringify(COMP_Y1), `Bsc (Comp) Y1 S1: ${mine.length}/${COMP_Y1.length} exams exactly right`);
@@ -57,9 +78,9 @@ async function dayBlocks(file: string) {
   );
 }
 
-async function list(file: string, grids: SheetGrid[], want: string[]) {
+async function list(file: string, want: string[], withCourse = false) {
   console.log(`\n${file}`);
-  const got = parseExamTimetable(grids, 2027).exams.map(row);
+  const got = parseExamTimetable(await grids(file), 2027).exams.map((e) => row(e) + (withCourse ? ` | ${e.course}` : ""));
   ok(JSON.stringify(got) === JSON.stringify(want), `${got.length}/${want.length} exams exactly right`);
   if (JSON.stringify(got) !== JSON.stringify(want)) got.forEach((g, i) => console.log(`    got  ${g}\n    want ${want[i]}`));
 }
@@ -71,19 +92,68 @@ ok(splitSubject("ETI 210/SPT202 Elec Circuits I").codes.join(",") === "ETI 210,S
 await dayBlocks("mock-day-blocks.xls");
 await dayBlocks("mock-day-blocks.xlsx");
 
-await list("mock-list.xlsx", await readSpreadsheet(new Uint8Array(readFileSync(join(DIR, "mock-list.xlsx")))), [
+await list("mock-list.xlsx", [
   "2027-01-18 09:00-12:00 BIT 1101 | Introduction to Computing | Hall A | column",
   "2027-01-18 14:00-17:00 BIT 1102 | Discrete Mathematics | Hall B | column",
   "2027-01-19 09:00-12:00 BCM 1101 | Communication Skills | LR 4 | column",
   "2027-01-20 09:00-12:00 BIT 1205 | Web Design | Lab 2 | column",
 ]);
 
-const html = (await mammoth.convertToHtml({ buffer: readFileSync(join(DIR, "mock-list.docx")) })).value;
-const dom = new DOMParser().parseFromString(`<html><body>${html}</body></html>`, "text/html") as unknown as Document;
-await list("mock-list.docx", tablesToGrids(extractDocxHtml(dom).tables), [
+await list("mock-list.docx", [
   "2027-01-18 08:00-10:00 BIT 1101 | Introduction to Computing | Hall A | column",
   "2027-01-18 11:00-13:00 BIT 1103 | Computer Applications | Lab 3 | column",
   "2027-01-20 14:00-16:00 BCM 1101 | Communication Skills | LR 4 | column",
+]);
+
+console.log("\n---------------- messy mocks");
+// 1. The whole-school layout as a 2-page PDF, the bold note outside the table.
+await dayBlocks("messy-day-blocks.pdf");
+
+// 2. Days down the side, sessions across; "BBIT 1.1:" labels, several units per cell, rooms in brackets.
+await list(
+  "messy-days-down.xlsx",
+  [
+    "2027-01-18 08:00-10:00 BIT 1101 | Intro to Computing | Hall A | session | BBIT 1.1",
+    "2027-01-18 08:00-10:00 BIT 2105 | Databases | Hall B | session | BBIT 2.1",
+    "2027-01-18 11:00-13:00 BCM 1101 | Communication Skills | LR 4 | session | BBIT 1.1",
+    "2027-01-19 11:00-13:00 BIT 1102 | Discrete Maths | Hall A | session | BBIT 1.1",
+    "2027-01-19 11:00-13:00 BIT 2101 | Networks | Lab 2 | session | BBIT 2.1",
+    "2027-01-19 14:00-16:00 BIT 1104 | Statistics | Hall C | session | BBIT 1.1",
+    "2027-01-20 08:00-10:00 BIT 2103 | Systems Analysis | Hall B | session | BBIT 2.1",
+    "2027-01-20 14:00-16:00 BIT 1103 | Computer Applications | Lab 3 | session | BBIT 1.1",
+  ],
+  true
+);
+
+// 3. Merged dates, "Session 2" from a legend line, "12.00 noon", two exams in one cell, group rooms.
+await list(
+  "messy-list.xlsx",
+  [
+    "2027-01-18 08:30-10:30 DIT 101 | Computer Fundamentals | Grp A: LT1, Grp B: LT2 | column | DIT Y1",
+    "2027-01-18 11:00-13:00 DIT 102 | Programming I | Lab 1 | column | DIT Y1",
+    "2027-01-18 11:00-13:00 DIT 106 | Office Tools | Lab 1 | column | DIT Y1",
+    "2027-01-18 14:00-16:00 DCM 101 | Communication Skills | Main Hall | column | DIT Y1",
+    "2027-01-19 09:00-12:00 DIT 103 | Maths for IT | LT3 | column | DIT Y1",
+    "2027-01-20 08:30-10:30 DIT 201 | Databases | Lab 1 | column | DIT Y2",
+    "2027-01-20 11:00-13:00 DIT 104 | Networking Basics | Lab 2 | column | DIT Y1",
+  ],
+  true
+);
+
+// 4. A list over 2 PDF pages: repeated header, the date carries over the page break.
+await list("messy-list-2pages.pdf", [
+  "2027-01-18 08:00-10:00 HRM 1101 | Principles of Management | Hall 1 | column",
+  "2027-01-18 11:00-13:00 HRM 1102 | Business Mathematics | Hall 2 | column",
+  "2027-01-18 14:00-16:00 HRM 1103 | Communication Skills | Hall 1 | column",
+  "2027-01-19 08:00-10:00 HRM 1104 | Introduction to Economics | Hall 3 | column",
+]);
+
+// 5. Word, days down the side, "Morning (9:00am - 12:00pm)", one exam per line, rooms after a dash.
+await list("messy-days-down.docx", [
+  "2027-01-18 09:00-12:00 ACC 101 | Financial Accounting | Hall A | session",
+  "2027-01-18 09:00-12:00 ECO 101 | Microeconomics | Hall B | session",
+  "2027-01-18 14:00-17:00 MKT 101 | Principles of Marketing | LT 2 | session",
+  "2027-01-19 14:00-17:00 ACC 102 | Cost Accounting | Hall A | session",
 ]);
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll exam timetable checks passed.");

@@ -39,8 +39,9 @@ export interface ExamTimetable {
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+type Span = { start: string; end: string };
 
-/** "MONDAY 18TH JANUARY, 2027", "18 Jan 2027", "January 18, 2027", "18/01/2027", "2027-01-18". */
+/** "MONDAY 18TH JANUARY, 2027", "18 Jan 2027", "January 18, 2027", "18/01/2027", "19.01.2027", "2027-01-18". */
 export function parseDateText(text: string, fallbackYear: number): string | null {
   const t = text.toLowerCase();
   let m = /\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/.exec(t);
@@ -51,15 +52,27 @@ export function parseDateText(text: string, fallbackYear: number): string | null
     if (+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return `${y}-${pad(+m[2])}-${pad(+m[1])}`;
   }
   const mon = `(${MONTHS.join("|")})[a-z]*\\.?`;
-  m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${mon},?\\s*(20\\d\\d)?`).exec(t);
-  if (m) return `${m[3] ? +m[3] : fallbackYear}-${pad(MONTHS.indexOf(m[2]) + 1)}-${pad(+m[1])}`;
-  m = new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(20\\d\\d)?`).exec(t);
-  if (m) return `${m[3] ? +m[3] : fallbackYear}-${pad(MONTHS.indexOf(m[1]) + 1)}-${pad(+m[2])}`;
+  // The day can't run into more digits: "DECEMBER 2026" is not "December 20".
+  m = new RegExp(`\\b(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?\\s*(?:of\\s+)?${mon},?\\s*(20\\d\\d)?`).exec(t);
+  if (m && +m[1] >= 1 && +m[1] <= 31) return `${m[3] ? +m[3] : fallbackYear}-${pad(MONTHS.indexOf(m[2]) + 1)}-${pad(+m[1])}`;
+  m = new RegExp(`\\b${mon}\\s+(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?,?\\s*(20\\d\\d)?`).exec(t);
+  if (m && +m[2] >= 1 && +m[2] <= 31) return `${m[3] ? +m[3] : fallbackYear}-${pad(MONTHS.indexOf(m[1]) + 1)}-${pad(+m[2])}`;
   return null;
 }
 
+/** How many separate time ranges a text holds (a legend like "Session 1: … Session 2: …" has several). */
+function countRanges(text: string) {
+  let n = 0;
+  let rest = text;
+  for (let r = findTimeRange(rest); r && n < 10; r = findTimeRange(rest)) {
+    n++;
+    rest = rest.replace(r.match, " ");
+  }
+  return n;
+}
+
 /** "(11-1)", "(11:00-1:00)", "11.00am - 1.00pm" in a room/subject cell: a time that overrides the session's. */
-function noteTime(text: string): { start: string; end: string } | null {
+function noteTime(text: string): Span | null {
   const full = findTimeRange(text);
   if (full) return { start: full.start, end: full.end };
   const m = /\(\s*(\d{1,2})(?:[:.](\d\d))?\s*-\s*(\d{1,2})(?:[:.](\d\d))?\s*\)/.exec(text);
@@ -74,25 +87,111 @@ function noteTime(text: string): { start: string; end: string } | null {
 }
 
 /** "UNITS IN BOLD PRINT WILL BE TAKEN BETWEEN 11:00 AM AND 1:00 PM" → 11:00–13:00. */
-function boldRule(text: string): { start: string; end: string } | null {
+function boldRule(text: string): Span | null {
   if (!/\bbold\b/i.test(text)) return null;
   const r = findTimeRange(text.replace(/\b(and|to)\b/gi, "-"));
   return r ? { start: r.start, end: r.end } : null;
 }
 
-const CODE = /\b([A-Z]{2,5})\s?-?(\d{3,4}[A-Z]?)\b/g;
+const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+const sessionKey = (k: string) => ROMAN[k.toLowerCase()] ?? k.toLowerCase();
 
-/** "SMA110/SMA102/SST102 Discrete Maths" → codes + name. */
-export function splitSubject(text: string): { codes: string[]; name: string } {
-  const t = clean(text);
-  const codes: string[] = [];
-  let last = 0;
-  for (const m of t.matchAll(CODE)) {
-    codes.push(`${m[1]} ${m[2]}`);
-    last = (m.index ?? 0) + m[0].length;
+/** "Session 1: 8.30 a.m. - 10.30 a.m.  Session 2: 11.00 a.m. - 1.00 p.m." → {1: …, 2: …}. */
+function sessionLegend(text: string, into: Map<string, Span>) {
+  const hits = [...text.matchAll(/\b(?:session|paper|slot)\s*(\d+|i{1,3}|iv|v|vi)\b/gi)];
+  hits.forEach((m, i) => {
+    const after = text.slice((m.index ?? 0) + m[0].length, hits[i + 1]?.index ?? text.length);
+    const r = findTimeRange(after);
+    if (r && !into.has(sessionKey(m[1]))) into.set(sessionKey(m[1]), { start: r.start, end: r.end });
+  });
+}
+
+/** Notes that apply to the whole file, wherever they are (often outside the table, above it). */
+interface Context {
+  year: number;
+  bold: Span | null;
+  sessions: Map<string, Span>;
+}
+
+/** A time cell: a range, or a session name explained in the legend ("Session 2", "2", "II"). */
+function timeOf(text: string, ctx: Context): Span | null {
+  if (countRanges(text) === 1) {
+    const r = findTimeRange(text)!;
+    return { start: r.start, end: r.end };
   }
-  const name = (codes.length ? t.slice(last) : t).replace(/^[\s:;,.\-–—/&]+/, "").trim();
-  return { codes: [...new Set(codes)], name };
+  const m = /^(?:session|paper|slot)?\s*(\d+|i{1,3}|iv|v|vi)$/i.exec(clean(text));
+  return m ? (ctx.sessions.get(sessionKey(m[1])) ?? null) : null;
+}
+
+const CODE = /\b([A-Z]{2,5})\s?-?(\d{3,4}[A-Z]?)\b/g;
+const hasCode = (s: string) => new RegExp(CODE.source).test(s);
+
+/** "SMA110/SMA102/SST102 Discrete Maths" → codes + name. (One subject; see splitSubjects for cells with several.) */
+export function splitSubject(text: string): { codes: string[]; name: string } {
+  const first = splitSubjects(text)[0];
+  return first ? { codes: first.codes, name: first.name } : { codes: [], name: clean(text) };
+}
+
+export interface SubjectPart {
+  codes: string[];
+  name: string;
+  venue: string;
+  course: string;
+}
+
+/**
+ * Everything examined in one cell. Codes right next to each other are one exam listed under several
+ * codes ("SMA110/SMA102 Discrete Maths"); codes each followed by their own name are separate exams
+ * ("DIT 102 Programming I / DIT 106 Office Tools"). Also picks up a course label before a code
+ * ("BBIT 1.1: BIT 1101 …") and, when asked, a room in brackets or after a dash ("… (Hall A)", "… – Hall A").
+ */
+export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
+  // One exam per line, but a line without a code continues the previous one (a long name wrapping in a PDF).
+  const items: string[] = [];
+  for (const line of text.split(/\n|;\s+/)) {
+    const l = clean(line);
+    if (!l) continue;
+    if (items.length && !hasCode(l)) items[items.length - 1] += ` ${l}`;
+    else items.push(l);
+  }
+  const out: SubjectPart[] = [];
+  for (const item of items) {
+    const groups: { codes: string[]; start: number; end: number }[] = [];
+    for (const m of item.matchAll(CODE)) {
+      const start = m.index ?? 0;
+      const last = groups[groups.length - 1];
+      if (last && /^[\s/&,+]*$/.test(item.slice(last.end, start))) {
+        last.codes.push(`${m[1]} ${m[2]}`);
+        last.end = start + m[0].length;
+      } else groups.push({ codes: [`${m[1]} ${m[2]}`], start, end: start + m[0].length });
+    }
+    let course = /^(.{1,30}?):\s*$/.exec(item.slice(0, groups[0]?.start ?? 0))?.[1] ?? "";
+    groups.forEach((g, i) => {
+      let seg = item.slice(g.end, groups[i + 1]?.start ?? item.length);
+      let nextCourse = "";
+      const label = /\s*\b([A-Za-z][\w .()-]{0,24}?):\s*$/.exec(seg);
+      if (label && i < groups.length - 1) {
+        nextCourse = label[1];
+        seg = seg.slice(0, label.index);
+      }
+      seg = seg.replace(/^[\s:;,.\-–—/&]+/, "").replace(/[\s/;,&+]+$/, "");
+      let venue = "";
+      if (withVenue) {
+        const br = /\s*\(([^()]+)\)\s*$/.exec(seg);
+        const dash = /\s+[–—-]\s+([^–—-]+)$/.exec(seg);
+        const at = /\s+@\s*(.+)$/.exec(seg);
+        const v = br && !/^\s*[\d\s:.\-apm]+\s*$/i.test(br[1]) ? br : (dash ?? at);
+        if (v) {
+          venue = clean(v[1]);
+          seg = seg.slice(0, v.index);
+        }
+      }
+      const name = clean(seg.replace(/\([^()]*\d[^()]*-[^()]*\)/g, " ")); // drop "(11-1)" notes from names
+      out.push({ codes: [...new Set(g.codes)], name, venue, course: clean(course) });
+      course = nextCourse;
+    });
+  }
+  return out;
 }
 
 /** Room without time notes and capacity counts: "PF3L8 (11-1)(70)" → "PF3L8". */
@@ -101,8 +200,7 @@ function cleanRoom(text: string) {
 }
 
 const cellText = (c: SheetCell | null | undefined) => (c ? clean(c.text) : "");
-
-/* ---------------- day-block layout */
+const rawText = (c: SheetCell | null | undefined) => c?.text ?? "";
 
 type Role = "course" | "subject" | "room" | "time" | "date";
 
@@ -116,6 +214,8 @@ function roleOf(text: string): Role | null {
   return null;
 }
 
+/* ---------------- layout 1: day blocks (a day heading, sessions side by side, one row per course) */
+
 interface Block {
   col: number; // first column of the session
   start: string;
@@ -126,29 +226,27 @@ interface Block {
   lastCourse: string;
 }
 
-function parseDayBlocks(grid: SheetGrid, year: number, out: ParsedExam[]) {
+function parseDayBlocks(grid: SheetGrid, ctx: Context): ParsedExam[] {
+  const out: ParsedExam[] = [];
   let date: string | null = null;
   let blocks: Block[] = [];
-  let bold: { start: string; end: string } | null = null;
-
-  // A note about bold units can sit anywhere (often above the first day), so look for it first.
-  for (const row of grid.rows) for (const c of row) bold ??= c ? boldRule(c.text) : null;
 
   for (const row of grid.rows) {
     const filled = row.map((c, i) => ({ c, i, t: cellText(c) })).filter((x) => x.t);
     if (!filled.length) continue;
     const joined = filled.map((x) => x.t).join(" ");
+    const hasSubject = filled.some((x) => hasCode(x.t));
 
     // Session row: two or more time ranges in different cells, or one labelled MORNING/AFTERNOON.
-    const timed = filled.map((x) => ({ ...x, r: boldRule(x.t) ? null : findTimeRange(x.t) })).filter((x) => x.r);
-    const hasSubject = filled.some((x) => splitSubject(x.t).codes.length);
-    if (timed.length && !hasSubject && (timed.length >= 2 || /morning|afternoon|evening|session|mid-?day/i.test(joined))) {
-      blocks = timed.map((x) => ({ col: x.i, start: x.r!.start, end: x.r!.end, lastCourse: "" }));
+    // (Not a legend that lists several sessions in one cell, and not the bold-print note.)
+    const timed = filled.filter((x) => !boldRule(x.t) && countRanges(x.t) === 1).map((x) => ({ ...x, r: findTimeRange(x.t)! }));
+    if (timed.length && !hasSubject && (timed.length >= 2 || /morning|afternoon|evening|mid-?day/i.test(joined))) {
+      blocks = timed.map((x) => ({ col: x.i, start: x.r.start, end: x.r.end, lastCourse: "" }));
       continue;
     }
 
     // Day heading: a date, and nothing that looks like an exam.
-    const d = !hasSubject ? parseDateText(joined, year) : null;
+    const d = !hasSubject ? parseDateText(joined, ctx.year) : null;
     if (d && filled.length <= 3) {
       date = d;
       blocks = blocks.map((b) => ({ ...b, lastCourse: "" }));
@@ -158,9 +256,7 @@ function parseDayBlocks(grid: SheetGrid, year: number, out: ParsedExam[]) {
     // Header row: COURSE / SUBJECT / ROOM per session block.
     const roles = filled.map((x) => ({ ...x, role: roleOf(x.t) })).filter((x) => x.role);
     if (roles.length >= 2 && !hasSubject && blocks.length) {
-      for (const b of blocks) {
-        b.course = b.subject = b.room = undefined;
-      }
+      for (const b of blocks) b.course = b.subject = b.room = undefined;
       for (const x of roles) {
         const b = [...blocks].reverse().find((bl) => bl.col <= x.i) ?? blocks[0];
         if (x.role === "course" && b.course === undefined) b.course = x.i;
@@ -174,40 +270,74 @@ function parseDayBlocks(grid: SheetGrid, year: number, out: ParsedExam[]) {
     for (const b of blocks) {
       if (b.subject === undefined) continue;
       const subjectCell = row[b.subject];
-      const subject = cellText(subjectCell);
+      const subject = rawText(subjectCell);
       const course = b.course !== undefined ? cellText(row[b.course]) : "";
       if (course) b.lastCourse = course;
-      if (!subject) continue;
-      const { codes, name } = splitSubject(subject);
-      if (!codes.length) continue; // department headings, notes
+      if (!subject.trim()) continue;
       const roomText = b.room !== undefined ? cellText(row[b.room]) : "";
       const note = noteTime(roomText) ?? noteTime(subject);
-      const time = note ?? (subjectCell?.bold && bold ? bold : null);
-      out.push({
-        date,
-        start: time?.start ?? b.start,
-        end: time?.end ?? b.end,
-        course: course || b.lastCourse,
-        codes,
-        name,
-        room: cleanRoom(roomText),
-        timeFrom: note ? "note" : time ? "bold" : "session",
-      });
+      const time = note ?? (subjectCell?.bold && ctx.bold ? ctx.bold : null);
+      for (const part of splitSubjects(subject, b.room === undefined)) {
+        out.push({
+          date,
+          start: time?.start ?? b.start,
+          end: time?.end ?? b.end,
+          course: part.course || course || b.lastCourse,
+          codes: part.codes,
+          name: part.name,
+          room: b.room !== undefined ? cleanRoom(roomText) : part.venue,
+          timeFrom: note ? "note" : time ? "bold" : "session",
+        });
+      }
     }
   }
+  return out;
 }
 
-/* ---------------- list layout */
+/* ---------------- layout 2: days down the side, sessions across the top */
 
-function parseList(grid: SheetGrid, year: number, out: ParsedExam[]) {
+function parseSessionGrid(grid: SheetGrid, ctx: Context): ParsedExam[] {
+  const out: ParsedExam[] = [];
+  let cols: { col: number; span: Span }[] | null = null;
+  let dateCol = 0;
+  let date: string | null = null;
+  for (const row of grid.rows) {
+    const filled = row.map((c, i) => ({ i, t: cellText(c) })).filter((x) => x.t);
+    if (!filled.length) continue;
+    const hasSubject = filled.some((x) => hasCode(x.t));
+    // Header: two or more session columns ("8:00 - 10:00 AM", "Morning (9:00am - 12:00pm)", "Session 2").
+    const sessions = filled.map((x) => ({ col: x.i, span: timeOf(x.t, ctx) })).filter((x) => x.span) as { col: number; span: Span }[];
+    if (sessions.length >= 2 && !hasSubject) {
+      cols = sessions;
+      dateCol = filled.find((x) => !sessions.some((s) => s.col === x.i))?.i ?? 0;
+      date = null;
+      continue;
+    }
+    if (!cols) continue;
+    const d = parseDateText(cellText(row[dateCol]), ctx.year);
+    if (d) date = d; // a merged date cell carries down
+    if (!date) continue;
+    for (const s of cols) {
+      for (const part of splitSubjects(rawText(row[s.col]), true)) {
+        out.push({ date, start: s.span.start, end: s.span.end, course: part.course, codes: part.codes, name: part.name, room: part.venue, timeFrom: "session" });
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------------- layout 3: a list (Date | Time | Unit | Venue …), one exam per row */
+
+function parseList(grid: SheetGrid, ctx: Context): ParsedExam[] {
+  const out: ParsedExam[] = [];
   let cols: Partial<Record<Role | "name", number>> | null = null;
   let lastDate: string | null = null;
-  let lastTime: { start: string; end: string } | null = null;
+  let lastTime: Span | null = null;
   for (const row of grid.rows) {
     const filled = row.map((c, i) => ({ i, t: cellText(c) })).filter((x) => x.t);
     if (!filled.length) continue;
     const roles = filled.map((x) => ({ ...x, role: roleOf(x.t) }));
-    if (roles.filter((x) => x.role).length >= 3 && roles.some((x) => x.role === "date") && !filled.some((x) => splitSubject(x.t).codes.length)) {
+    if (roles.filter((x) => x.role).length >= 3 && roles.some((x) => x.role === "date") && !filled.some((x) => hasCode(x.t))) {
       cols = {};
       for (const x of roles) {
         if (!x.role) continue;
@@ -215,39 +345,44 @@ function parseList(grid: SheetGrid, year: number, out: ParsedExam[]) {
         if (x.role === "subject" && cols.subject !== undefined) cols.name ??= x.i;
         else cols[x.role] ??= x.i;
       }
-      continue;
+      continue; // a header repeated on the next page changes nothing: dates and times carry on
     }
     if (!cols || cols.subject === undefined) continue;
     const dateText = cols.date !== undefined ? cellText(row[cols.date]) : "";
-    const date: string | null = dateText ? parseDateText(dateText, year) : lastDate;
+    const date: string | null = (dateText && parseDateText(dateText, ctx.year)) || lastDate;
     const timeText = cols.time !== undefined ? cellText(row[cols.time]) : "";
-    const time: { start: string; end: string } | null = timeText ? (findTimeRange(timeText) ?? noteTime(timeText) ?? lastTime) : lastTime;
+    const time: Span | null = (timeText && (timeOf(timeText, ctx) ?? noteTime(timeText))) || lastTime;
     if (date) lastDate = date;
     if (time) lastTime = time;
-    const subjectText = cellText(row[cols.subject]) + (cols.name !== undefined ? ` ${cellText(row[cols.name])}` : "");
-    const { codes, name } = splitSubject(subjectText);
-    if (!date || !codes.length) continue;
-    out.push({
-      date,
-      start: time?.start ?? "",
-      end: time?.end ?? "",
-      course: cols.course !== undefined ? cellText(row[cols.course]) : "",
-      codes,
-      name,
-      room: cols.room !== undefined ? cleanRoom(cellText(row[cols.room])) : "",
-      timeFrom: "column",
-    });
+    if (!date) continue;
+    const subject = rawText(row[cols.subject]) + (cols.name !== undefined ? ` ${rawText(row[cols.name])}` : "");
+    const course = cols.course !== undefined ? cellText(row[cols.course]) : "";
+    const room = cols.room !== undefined ? cleanRoom(cellText(row[cols.room])) : "";
+    for (const part of splitSubjects(subject, cols.room === undefined)) {
+      out.push({ date, start: time?.start ?? "", end: time?.end ?? "", course: part.course || course, codes: part.codes, name: part.name, room: room || part.venue, timeFrom: "column" });
+    }
   }
+  return out;
 }
 
 /* ---------------- entry point */
 
 export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFullYear()): ExamTimetable {
+  // File-wide notes first: they're often outside the table (above it, or in the PDF's loose text).
+  const ctx: Context = { year, bold: null, sessions: new Map() };
+  for (const g of grids)
+    for (const row of g.rows)
+      for (const c of row) {
+        if (!c) continue;
+        ctx.bold ??= boldRule(c.text);
+        sessionLegend(c.text, ctx.sessions);
+      }
+
   const exams: ParsedExam[] = [];
   for (const g of grids) {
-    const before = exams.length;
-    parseDayBlocks(g, year, exams);
-    if (exams.length === before) parseList(g, year, exams);
+    // Try each layout; keep the one that finds the most (ties: the order below).
+    const tries = [parseDayBlocks(g, ctx), parseSessionGrid(g, ctx), parseList(g, ctx)];
+    exams.push(...tries.reduce((best, t) => (t.length > best.length ? t : best), [] as ParsedExam[]));
   }
   // The same exam can be listed twice (e.g. a combined class): keep one.
   const seen = new Set<string>();
@@ -258,7 +393,7 @@ export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFull
     return true;
   });
   unique.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-  const courses = [...new Set(exams.map((e) => e.course).filter(Boolean))];
+  const courses = [...new Set(unique.map((e) => e.course).filter(Boolean))];
   return { exams: unique, courses };
 }
 
@@ -318,16 +453,29 @@ export function guessCourse(t: ExamTimetable, units: Unit[]): string | null {
 
 /* ---------------- PDF / Word tables → the same grid shape */
 
-/** Tables rebuilt from a PDF or Word file, as grids (a cell's lines joined; bold if all its text is bold). */
-export function tablesToGrids(tables: Table[]): SheetGrid[] {
-  return tables.map((t, i) => {
-    const grid: SheetGrid = { name: `Table ${i + 1}`, rows: [], merges: [] };
+/**
+ * What the PDF/Word extractor found, as grids: the tables stacked into one grid (a PDF table split over
+ * pages is one table; the day or column headings above carry over), plus the loose text outside tables
+ * (where notes like "units in bold print are 11:00–1:00" often sit). A cell's lines are joined with new
+ * lines; it's bold if all its text is bold.
+ */
+export function extractedToGrids(out: { tables: Table[]; text?: string }): SheetGrid[] {
+  const stacked: SheetGrid = { name: "Tables", rows: [], merges: [] };
+  let offset = 0;
+  for (const t of out.tables) {
     for (const c of t.cells) {
       const lines = c.lines.filter((l) => l.text.trim());
       if (!lines.length) continue;
-      setCell(grid, c.r0, c.c0, { text: lines.map((l) => l.text.trim()).join(" "), bold: lines.every((l) => l.bold) });
-      if (c.r1 > c.r0 || c.c1 > c.c0) grid.merges.push({ r0: c.r0, r1: c.r1, c0: c.c0, c1: c.c1 });
+      setCell(stacked, offset + c.r0, c.c0, { text: lines.map((l) => l.text.trim()).join("\n"), bold: lines.every((l) => l.bold) });
+      if (c.r1 > c.r0 || c.c1 > c.c0) stacked.merges.push({ r0: offset + c.r0, r1: offset + c.r1, c0: c.c0, c1: c.c1 });
     }
-    return grid;
-  });
+    offset += t.rows;
+  }
+  // Loose text, one line per row (the extractor's dump; skip its "[row 1, col 2] …" lines for tables).
+  const loose: SheetGrid = { name: "Text", rows: [], merges: [] };
+  (out.text ?? "")
+    .split("\n")
+    .filter((l) => l.trim() && !l.startsWith("[row "))
+    .forEach((l, r) => setCell(loose, r, 0, { text: l, bold: false }));
+  return [stacked, loose];
 }

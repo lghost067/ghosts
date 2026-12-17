@@ -1,7 +1,7 @@
 """
 Builds the made-up exam timetable fixtures in test/fixtures/exams/ (never commit real timetables:
 they contain real names). Run from schoolmate-src with: python3 scripts/make-exam-fixtures.py
-Needs: pip install xlwt openpyxl python-docx
+Needs: pip install xlwt openpyxl python-docx reportlab
 
 - mock-day-blocks.xls / .xlsx: the "whole school" layout (day headings, morning and afternoon side by
   side, one row per course, "units in bold print are 11:00 AM-1:00 PM", "(11-1)" notes next to rooms).
@@ -143,6 +143,143 @@ def write_list_docx(path):
             cells[i].text = v
     d.save(path)
 
+
+# ---------------------------------------------------------------- messy mocks
+
+
+def pdf_table(rows, bold_cells=(), spans=(), widths=None):
+    """A reportlab table with drawn borders (the PDF reader rebuilds cells from them)."""
+    from reportlab.lib import colors
+    from reportlab.platypus import Table, TableStyle
+
+    style = [("GRID", (0, 0), (-1, -1), 0.6, colors.black), ("FONTSIZE", (0, 0), (-1, -1), 7.5), ("VALIGN", (0, 0), (-1, -1), "TOP")]
+    style += [("FONTNAME", (c, r), (c, r), "Helvetica-Bold") for r, c in bold_cells]
+    style += [("SPAN", a, b) for a, b in spans]
+    t = Table(rows, colWidths=widths)
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def write_day_blocks_pdf(path):
+    """1. The whole-school layout as a PDF, split over 2 pages, with the bold note OUTSIDE the table."""
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
+
+    ss = getSampleStyleSheet()
+    story = [Paragraph("KILIMANI VALLEY UNIVERSITY - EXAMINATIONS DRAFT TIMETABLE", ss["Title"]),
+             Paragraph("<b>NB: UNITS IN BOLD PRINT WILL BE TAKEN BETWEEN 11:00 AM AND 1:00 PM</b>", ss["Normal"])]
+    widths = [70, 150, 70, 70, 150, 70]
+
+    def page(days):
+        rows, bold, spans = [], [], []
+        for heading, entries in days:
+            rows.append([heading, "", "", "", "", ""])
+            spans.append(((0, len(rows) - 1), (5, len(rows) - 1)))
+            rows.append(["MORNING - 8:30 -10:30 AM", "", "", "AFTERNOON- 2:00- 4:00 PM", "", ""])
+            spans += [((0, len(rows) - 1), (2, len(rows) - 1)), ((3, len(rows) - 1), (5, len(rows) - 1))]
+            rows.append(["COURSE", "SUBJECT", "ROOM", "COURSE", "SUBJECT", "ROOM"])
+            for course, am, pm in entries:
+                if am is None and pm is None:
+                    rows.append([course, "", "", "", "", ""])
+                    spans.append(((0, len(rows) - 1), (5, len(rows) - 1)))
+                    continue
+                row = [course, "", "", course, "", ""]
+                for base, ex in ((1, am), (4, pm)):
+                    if ex:
+                        row[base], row[base + 1] = ex[0], ex[2]
+                        if ex[3]:
+                            bold.append((len(rows), base))
+                rows.append(row)
+        return pdf_table(rows, bold, spans, widths)
+
+    story += [page(DAYS[:2]), PageBreak(), page(DAYS[2:])]
+    SimpleDocTemplate(path, pagesize=landscape(A4)).build(story)
+
+
+def write_days_down_xlsx(path):
+    """2. Days down the side, sessions across the top. No course column: "BBIT 1.1:" labels inside cells,
+    several units per cell (new lines or ";"), rooms in brackets."""
+    wb = openpyxl.Workbook()
+    sh = wb.active
+    sh.append(["LAKESIDE COLLEGE - END OF SEMESTER EXAMINATIONS"])
+    sh.append([])
+    sh.append(["DAY / DATE", "8:00 - 10:00 AM", "11:00 AM - 1:00 PM", "2:00 - 4:00 PM"])
+    sh.append(["Mon 18/01/2027", "BBIT 1.1: BIT 1101 Intro to Computing (Hall A)\nBBIT 2.1: BIT 2105 Databases (Hall B)", "BBIT 1.1: BCM 1101 Communication Skills (LR 4)", None])
+    sh.append(["Tue 19/01/2027", None, "BBIT 1.1: BIT 1102 Discrete Maths (Hall A); BBIT 2.1: BIT 2101 Networks (Lab 2)", "BBIT 1.1: BIT 1104 Statistics (Hall C)"])
+    sh.append(["Wed 20/01/2027", "BBIT 2.1: BIT 2103 Systems Analysis (Hall B)", None, "BBIT 1.1: BIT 1103 Computer Applications (Lab 3)"])
+    for row in sh.iter_rows(min_row=3, max_row=3):
+        for c in row:
+            c.font = Font(bold=True)
+    wb.save(path)
+
+
+def write_messy_list_xlsx(path):
+    """3. A list with merged date cells, a "Session" column explained by a legend line, times like
+    "9.00 a.m. – 12.00 noon", two different exams in one cell, and group rooms."""
+    wb = openpyxl.Workbook()
+    sh = wb.active
+    sh.append(["SUNRISE UNIVERSITY - DECEMBER 2026 / JANUARY 2027 EXAMINATIONS"])
+    sh.append(["Session 1: 8.30 a.m. - 10.30 a.m.    Session 2: 11.00 a.m. - 1.00 p.m.    Session 3: 2.00 p.m. - 4.00 p.m."])
+    sh.append([])
+    sh.append(["DATE", "SESSION", "UNIT CODE & TITLE", "VENUE", "CLASS"])
+    rows = [
+        ("Monday 18th January 2027", "Session 1", "DIT 101 Computer Fundamentals", "Grp A: LT1, Grp B: LT2", "DIT Y1"),
+        (None, "2", "DIT 102 Programming I / DIT 106 Office Tools", "Lab 1", "DIT Y1"),
+        (None, "Session 3", "DCM 101 Communication Skills", "Main Hall", "DIT Y1"),
+        ("19.01.2027", "9.00 a.m. – 12.00 noon", "DIT 103 Maths for IT", "LT3", "DIT Y1"),
+        ("Wednesday 20th January 2027", "Session 2", "DIT 104 Networking Basics", "Lab 2", "DIT Y1"),
+        (None, "Session 1", "DIT 201 Databases", "Lab 1", "DIT Y2"),
+    ]
+    for r in rows:
+        sh.append(list(r))
+    sh.merge_cells("A5:A7")  # Monday covers three rows
+    sh.merge_cells("A9:A10")  # Wednesday covers two
+    wb.save(path)
+
+
+def write_list_pdf(path):
+    """4. A list that runs over 2 pages: the header repeats and a date carries over the page break."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
+    from reportlab.lib.styles import getSampleStyleSheet
+
+    head = ["Date", "Time", "Course Code", "Course Title", "Venue"]
+    p1 = [head, ["18/01/2027", "8:00-10:00am", "HRM 1101", "Principles of Management", "Hall 1"],
+          ["", "11:00am-1:00pm", "HRM 1102", "Business Mathematics", "Hall 2"]]
+    p2 = [head, ["", "2:00-4:00pm", "HRM 1103", "Communication Skills", "Hall 1"],
+          ["19/01/2027", "8:00-10:00am", "HRM 1104", "Introduction to Economics", "Hall 3"]]
+    ss = getSampleStyleSheet()
+    story = [Paragraph("Eastgate Business School - Examination Timetable", ss["Title"]),
+             pdf_table(p1, [(0, c) for c in range(5)]), PageBreak(), pdf_table(p2, [(0, c) for c in range(5)])]
+    SimpleDocTemplate(path, pagesize=A4).build(story)
+
+
+def write_days_down_docx(path):
+    """5. Word, days down the side, sessions as "Morning (9:00am - 12:00pm)", one exam per line in a cell,
+    rooms after a dash."""
+    d = docx.Document()
+    d.add_paragraph("Highridge University - Examinations (made-up)")
+    t = d.add_table(rows=1, cols=3)
+    for i, h in enumerate(["Day", "Morning (9:00am - 12:00pm)", "Afternoon (2:00pm - 5:00pm)"]):
+        t.rows[0].cells[i].text = h
+    for day, am, pm in [
+        ("Monday 18 January 2027", ["ACC 101 Financial Accounting – Hall A", "ECO 101 Microeconomics – Hall B"], ["MKT 101 Principles of Marketing – LT 2"]),
+        ("Tuesday 19 January 2027", [], ["ACC 102 Cost Accounting – Hall A"]),
+    ]:
+        cells = t.add_row().cells
+        cells[0].text = day
+        for cell, lines in ((cells[1], am), (cells[2], pm)):
+            for i, line in enumerate(lines):
+                (cell.paragraphs[0] if i == 0 else cell.add_paragraph()).text = line
+    d.save(path)
+
+
+write_day_blocks_pdf(os.path.join(OUT, "messy-day-blocks.pdf"))
+write_days_down_xlsx(os.path.join(OUT, "messy-days-down.xlsx"))
+write_messy_list_xlsx(os.path.join(OUT, "messy-list.xlsx"))
+write_list_pdf(os.path.join(OUT, "messy-list-2pages.pdf"))
+write_days_down_docx(os.path.join(OUT, "messy-days-down.docx"))
 
 cells = day_block_rows()
 write_xls(os.path.join(OUT, "mock-day-blocks.xls"), cells)
