@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, differenceInCalendarDays, format, isAfter, isBefore, parseISO } from "date-fns";
-import { ArrowRight, CalendarClock, Check, Coffee, Flame, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, Coffee, FileSpreadsheet, Flame, PenLine, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BackupBanner } from "@/components/account";
@@ -10,7 +10,9 @@ import { EventRow, isDeadline } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { toggleOccurrenceSkip } from "@/lib/actions";
-import { breakOn, effectiveEndDate, inExamPeriod, isSkipped, occurrencesOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
+import { breakOn, effectiveEndDate, examPeriodStart, inExamPeriod, isSkipped, occurrencesOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
+import { ExamImport } from "@/components/ExamImport";
+import { useEventEditor } from "@/components/EventEditor";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
@@ -71,6 +73,8 @@ export default function TodayPage() {
         </div>
         <SemesterRing data={data} now={now} />
       </div>
+
+      <ExamPrompt data={data} now={now} />
 
       {!semester || data.units.length === 0 ? (
         <Card>
@@ -146,6 +150,70 @@ function SemesterRing({ data, now }: { data: AppData; now: Date }) {
         {p.state === "before" ? "starts soon" : p.state === "after" ? "all done" : "of semester"}
       </span>
     </div>
+  );
+}
+
+/**
+ * From 2 weeks before the exam period until it ends, if you have no exams yet: import the exam
+ * timetable (it picks out your units) or add exams by hand.
+ */
+function ExamPrompt({ data, now }: { data: AppData; now: Date }) {
+  const openEditor = useEventEditor();
+  const [importing, setImporting] = useState(false);
+  const sem = data.semester;
+  const key = sem ? `schoolmate:exam-prompt:${sem.startDate}` : "";
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return !!key && localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const start = examPeriodStart(data);
+  const end = effectiveEndDate(data);
+  const today = toISODate(now);
+  const show =
+    !!sem &&
+    !!start &&
+    !!end &&
+    !data.isSample &&
+    !hidden &&
+    today <= end &&
+    differenceInCalendarDays(parseISO(start), now) <= 14 &&
+    !data.events.some((e) => e.type === "exam" && e.date >= sem.startDate);
+
+  return (
+    <>
+      {show && (
+        <Card className="mb-5 border-accent/30 bg-accent/[0.05] p-4">
+          <p className="text-sm font-medium">📝 {today >= start ? "It’s exam period" : `Exams start ${format(parseISO(start), "EEE d MMM")}`}</p>
+          <p className="mt-1 text-[13px] text-muted">Got the exam timetable? Import it and we’ll pick out your units. Or add your exams by hand.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => setImporting(true)}>
+              <FileSpreadsheet size={14} /> Import exam timetable
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => openEditor({ type: "exam", time: "09:00" })}>
+              <PenLine size={14} /> Add by hand
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                try {
+                  localStorage.setItem(key, "1");
+                } catch {
+                  /* storage blocked */
+                }
+                setHidden(true);
+              }}
+            >
+              Not now
+            </Button>
+          </div>
+        </Card>
+      )}
+      <ExamImport open={importing} onClose={() => setImporting(false)} />
+    </>
   );
 }
 

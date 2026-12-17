@@ -130,6 +130,18 @@ export function breakOn(data: AppData, iso: string): Break | undefined {
  * After the last teaching week, up to the semester's end date: exam time. Semesters officially end after
  * the final exams, so the dates can be longer than the teaching weeks. No regular classes happen then.
  */
+/** The first day of the exam period (the Monday after the last teaching week), or null if there's none. */
+export function examPeriodStart(data: AppData): string | null {
+  const sem = data.semester;
+  const end = effectiveEndDate(data);
+  if (!sem || !end) return null;
+  for (let d = parseISO(sem.startDate); toISODate(d) <= end; d = addDays(d, 1)) {
+    const iso = toISODate(d);
+    if (inExamPeriod(data, iso)) return iso;
+  }
+  return null;
+}
+
 export function inExamPeriod(data: AppData, iso: string) {
   const sem = data.semester;
   const end = effectiveEndDate(data);

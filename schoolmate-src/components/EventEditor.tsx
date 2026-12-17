@@ -177,9 +177,14 @@ function EventForm({ draft, isNew, onChange, onClose }: { draft: SchoolEvent; is
         )}
 
         {draft.type !== "assignment" && !takehome && (
-          <Field label="Venue" hint="optional">
-            <Input value={draft.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Main Exam Hall" />
-          </Field>
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
+            <Field label="Ends" hint="optional">
+              <Input type="time" value={draft.endTime ?? ""} onChange={(e) => set("endTime", e.target.value || undefined)} />
+            </Field>
+            <Field label="Venue" hint="optional">
+              <Input value={draft.venue} onChange={(e) => set("venue", e.target.value)} placeholder="e.g. Main Exam Hall" />
+            </Field>
+          </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">

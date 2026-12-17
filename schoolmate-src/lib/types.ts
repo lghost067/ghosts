@@ -114,6 +114,8 @@ export interface SchoolEvent {
   unitId: string | null;
   date: string; // yyyy-MM-dd
   time: string; // HH:mm or ""
+  /** Sit-in exams/CATs: when it ends (HH:mm). Missing or "" = not set. */
+  endTime?: string;
   venue: string;
   priority: Priority;
   status: EventStatus;

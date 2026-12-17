@@ -151,3 +151,40 @@ export function updateProfile(patch: Partial<Profile>) {
 export function removeProfile() {
   update(() => ({ profile: null }));
 }
+
+/* ---------------- exams from an exam timetable */
+
+export interface ImportedExam {
+  unitId: string | null;
+  title: string;
+  date: string;
+  time: string;
+  endTime: string;
+  venue: string;
+}
+
+/**
+ * Saves exams picked from an exam timetable. If you already have an exam for that unit this semester,
+ * it's updated (a new draft of the timetable moves exams around) instead of added twice.
+ */
+export function importExams(list: ImportedExam[]) {
+  let added = 0;
+  let updated = 0;
+  update((d) => {
+    const events = [...d.events];
+    const from = d.semester?.startDate ?? "";
+    for (const x of list) {
+      const i = x.unitId ? events.findIndex((e) => e.type === "exam" && e.unitId === x.unitId && e.date >= from) : -1;
+      const fields = { date: x.date, time: x.time, endTime: x.endTime || undefined, venue: x.venue };
+      if (i >= 0) {
+        events[i] = { ...events[i], ...fields };
+        updated++;
+      } else {
+        events.push({ id: uid(), type: "exam", title: x.title, unitId: x.unitId, priority: "high", status: "todo", notes: "", ...fields });
+        added++;
+      }
+    }
+    return { events };
+  });
+  return { added, updated };
+}

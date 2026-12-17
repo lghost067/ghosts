@@ -66,6 +66,7 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 | **Setup** | 4 steps: semester dates and teaching weeks → units → timetable (**PDF/DOCX/text import** with a review table) → deadlines. |
 | **Settings** | Attendance threshold, counting method, dark/light theme, **Export/Import JSON** backup, and clearing or reloading the sample data. |
 | **Loading screen** | A boy with a backpack runs along the progress bar to school while something really takes time (first visit, signing in, reading a timetable), plus a short run on the first open of each day. Tap to skip. |
+| **Exam timetable import** | Setup → Deadlines (and a prompt on Today when exams are near): drop the uni's exam timetable (Excel .xls/.xlsx, PDF or Word). It asks which course you're in (guessed from your units), ticks the exams for your units (by code, or by name when codes differ), reads the hidden "bold print = 11:00–1:00" slot and "(11-1)" notes, and you review before saving. A newer draft updates your exams instead of duplicating them. |
 | **Profile** | Optional, no account needed: your name (Today greets you by it), uni, course, year of study, and when your course started and how long it is, counted in **semesters, trimesters or years**. A **course progress ring** shows how far through your degree you are. Saved on the device and synced if you sign in. |
 
 ### When the timetable gets chaotic

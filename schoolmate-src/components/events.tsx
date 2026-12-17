@@ -115,10 +115,15 @@ export function EventRow({ ev, data, now, showDate = true }: { ev: SchoolEvent; 
             <span className="tabular-nums">
               {isDeadline(ev) ? "Due " : ""}
               {format(parseISO(ev.date), "EEE d MMM")}
-              {ev.time && ` · ${fmtTime(ev.time)}`}
+              {ev.time && ` · ${fmtTime(ev.time)}${ev.endTime ? `–${fmtTime(ev.endTime)}` : ""}`}
             </span>
           )}
-          {!showDate && ev.time && <span className="tabular-nums">{fmtTime(ev.time)}</span>}
+          {!showDate && ev.time && (
+            <span className="tabular-nums">
+              {fmtTime(ev.time)}
+              {ev.endTime ? `–${fmtTime(ev.endTime)}` : ""}
+            </span>
+          )}
           {ev.venue && (
             <span className="flex items-center gap-1">
               <MapPin size={11} />

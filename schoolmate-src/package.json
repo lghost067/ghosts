@@ -11,12 +11,14 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "pages": "node scripts/deploy-pages.mjs",
-    "test:import": "tsx scripts/test-import.mts"
+    "test:import": "tsx scripts/test-import.mts",
+    "test:exams": "tsx scripts/test-exams.mts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",
     "firebase": "^13.4.0",
     "geist": "^1.9.2",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.89.0",
     "mammoth": "^1.13.1",
     "next": "16.5.1",

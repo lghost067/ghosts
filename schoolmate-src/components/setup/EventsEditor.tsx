@@ -1,6 +1,8 @@
 "use client";
 
-import { BookOpenCheck, ClipboardList, FileText, House, Inbox } from "lucide-react";
+import { BookOpenCheck, ClipboardList, FileSpreadsheet, FileText, House, Inbox } from "lucide-react";
+import { useState } from "react";
+import { ExamImport } from "../ExamImport";
 import { useNow } from "@/lib/hooks";
 import { useData } from "@/lib/store";
 import type { CatMode, EventType } from "@/lib/types";
@@ -21,8 +23,22 @@ export function EventsEditor() {
   const openEditor = useEventEditor();
   const sorted = [...data.events].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 
+  const [importing, setImporting] = useState(false);
+
   return (
     <div className="space-y-4">
+      <button
+        type="button"
+        onClick={() => setImporting(true)}
+        className="flex w-full items-center gap-3 rounded-xl border border-accent/30 bg-accent/[0.05] p-4 text-left transition hover:bg-accent/[0.09]"
+      >
+        <FileSpreadsheet size={20} className="shrink-0 text-accent" />
+        <span>
+          <span className="block text-sm font-medium">Import exam timetable</span>
+          <span className="block text-xs text-muted">Excel, PDF or Word. Picks out the exams for your units.</span>
+        </span>
+      </button>
+      <ExamImport open={importing} onClose={() => setImporting(false)} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         {ADD.map(({ type, catMode, label, icon: Icon }) => (
           <button

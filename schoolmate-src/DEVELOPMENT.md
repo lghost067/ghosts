@@ -34,6 +34,7 @@ npm run dev               # http://localhost:3000 (local-only: no Firebase in de
 npm run typecheck         # tsc --noEmit
 npm run lint
 npm run test:import       # timetable reader: 14 fixtures must read exactly right
+npm run test:exams        # exam timetable reader: made-up .xls/.xlsx/.docx fixtures
 npm run test:import -- some.pdf                       # also print what any file produces
 npx tsx scripts/test-import.mts --save test/fixtures/x.pdf   # record answers for a new fixture (then CHECK them)
 npm run pages             # production build → copies to ../schoolmate (then commit + push to deploy)
@@ -58,6 +59,9 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
 | `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events, profile). |
 | `lib/loader.ts`, `components/LoadingScreen.tsx` | The loading screen (a boy with a backpack running along the bar into a school; original SVG, CSS in `globals.css` under `sm-`). Shows only for real waits: `boot` (in the prerendered HTML, fades in after 0.4s, so fast opens never see it), sign-in (first sync after a sign-in, via a sessionStorage flag in `account.ts`), timetable import (`showLoader`/`hideLoader`), plus a ~1.5s `daily` run on the first open of each day (`schoolmate:intro-day`, tap to skip). Visible at least ~1s. Reduce motion: he stands still. |
+| `lib/sheet.ts`, `lib/xls.ts`, `lib/xlsx.ts` | Excel → grid of `{text, bold}` cells. `xls.ts` is our own reader for old .xls (compound file + BIFF8: shared strings with CONTINUE, fonts/XF for bold, number/date formats, formulas, merges); checked cell-by-cell against Python's xlrd on a real 6,850-cell exam timetable (0 differences). `xlsx.ts` uses JSZip + regex XML. No DOM, so it runs in Node tests. |
+| `lib/exams.ts`, `lib/examFile.ts` | Exam timetable reader. Day-block layout (day heading → sessions side by side → COURSE/SUBJECT/ROOM header → one row per course; "units in bold print are 11–1" and "(11-1)" notes override the session time) and list layout (Date/Time/Unit/Venue). `matchUnit` (code, then name words that start alike: "Maths found" ~ "Math foundation"), `guessCourse` (the course covering most of your units). PDF/Word tables come in via `tablesToGrids`. |
+| `components/ExamImport.tsx` | Import → "Which course are you?" (guessed) → review (your units ticked, unit picker per row) → `importExams` (updates an existing exam for that unit instead of duplicating) → suggests teaching weeks = first exam's week − 1. Opened from Setup → Deadlines and the Today prompt (2 weeks before the exam period until you have exams; "Not now" per semester). |
 | `lib/progress.ts` | Progress rings: `semesterProgress()` (calendar days from start to `effectiveEndDate`) and `courseProgress()` (start month → end of the last month), `pct()` never shows 100% while still going. Drawn by `components/ProgressRing.tsx`. |
 | `lib/profile.ts` | Profile helpers: `normalizeProfile`, course length conversion between semesters/trimesters/years (`MONTHS_PER`: 6/4/12), `courseEnd()`, initials and first name. |
 | `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
@@ -128,6 +132,11 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - Rings (#2, #3): the semester ring on Today is for everyone with a semester. The course ring is on Profile and needs
   the course start and length.
 - Found from the phone top bar (initials circle), the desktop sidebar and Settings. Today greets you by first name.
+
+**Exams**
+- `SchoolEvent.endTime` (optional) for sit-in exams/CATs; rows show "8:30am–10:30am".
+- Exam timetables are whole-school blocks: always ask the course (guess it), tick only units you have, review before saving.
+- Photos/scans are refused (no OCR), with "add by hand" offered instead.
 
 **Privacy**
 - **Never commit real timetables** (they contain real names). Test them locally only. Fixtures must use made-up names.
