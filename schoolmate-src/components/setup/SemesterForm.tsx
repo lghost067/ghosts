@@ -1,6 +1,7 @@
 "use client";
 
-import { addWeeks, differenceInCalendarDays, parseISO } from "date-fns";
+import { addWeeks, differenceInCalendarWeeks, parseISO } from "date-fns";
+import { effectiveEndDate, teachingWeekOf } from "@/lib/schedule";
 import { Check, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { update, useData } from "@/lib/store";
@@ -22,17 +23,13 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
   const [saved, setSaved] = useState(false);
 
   const valid = draft.startDate && draft.endDate && draft.endDate > draft.startDate && draft.teachingWeeks > 0;
-  const spanDays = valid ? differenceInCalendarDays(parseISO(draft.endDate), parseISO(draft.startDate)) + 1 : 0;
-  // Breaks the uni already made room for sit inside the dates without being teaching weeks.
-  let movedDays = 0;
-  for (const b of data.breaks) {
-    if (!valid || b.effect !== "moved") continue;
-    const lo = b.start > draft.startDate ? b.start : draft.startDate;
-    const hi = b.end < draft.endDate ? b.end : draft.endDate;
-    if (lo <= hi) movedDays += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
-  }
-  const spanWeeks = valid ? Math.ceil(spanDays / 7) : null;
-  const computedWeeks = valid ? Math.max(1, Math.ceil((spanDays - movedDays) / 7)) : null;
+  // Weeks with classes between the dates: the same whole-week count the calendar uses
+  // (weeks entirely inside a break the uni made room for, or that pushes the end back, don't count).
+  const draftData = { ...data, semester: draft };
+  const lastDay = valid ? effectiveEndDate(draftData) : null;
+  const computedWeeks = valid && lastDay ? teachingWeekOf(draftData, lastDay) : null;
+  const spanWeeks = valid ? differenceInCalendarWeeks(parseISO(draft.endDate), parseISO(draft.startDate), { weekStartsOn: 1 }) + 1 : null;
+  const breakWeeks = spanWeeks !== null && computedWeeks !== null && spanWeeks !== computedWeeks;
   const set = <K extends keyof Semester>(k: K, v: Semester[K]) => {
     setSaved(false);
     setDraft({ ...draft, [k]: v });
@@ -53,10 +50,13 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
         <Field
           label="Teaching weeks"
           hint={
-            computedWeeks && computedWeeks !== draft.teachingWeeks ? (
+            // More teaching weeks than the dates hold: offer the most that fit. Fewer: the rest is exam time.
+            computedWeeks && draft.teachingWeeks > computedWeeks ? (
               <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline" onClick={() => set("teachingWeeks", computedWeeks)}>
-                <Wand2 size={11} /> {movedDays ? `${spanWeeks} weeks − breaks = ${computedWeeks}` : `dates span ${computedWeeks} weeks`}
+                <Wand2 size={11} /> {breakWeeks ? `${spanWeeks} weeks − breaks = ${computedWeeks}` : `dates only fit ${computedWeeks} weeks`}
               </button>
+            ) : computedWeeks && draft.teachingWeeks < computedWeeks ? (
+              `then ${computedWeeks - draft.teachingWeeks} week${computedWeeks - draft.teachingWeeks === 1 ? "" : "s"} of exams`
             ) : (
               "used to count total classes"
             )
@@ -66,7 +66,8 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
         </Field>
         <div className="flex items-end">
           <p className="text-xs leading-relaxed text-faint">
-            Each unit’s total classes = classes per week × {draft.teachingWeeks} weeks. Only count weeks with classes: leave out exam weeks and holidays.
+            Each unit’s total classes = classes per week × {draft.teachingWeeks} weeks. Count only weeks with classes (no exams or holidays). After the last
+            one, the rest of the semester is exam time: no classes.
           </p>
         </div>
       </div>

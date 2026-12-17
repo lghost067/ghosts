@@ -10,7 +10,7 @@ import { EventRow, isDeadline } from "@/components/events";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { toggleOccurrenceSkip } from "@/lib/actions";
-import { breakOn, effectiveEndDate, isSkipped, occurrencesOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
+import { breakOn, effectiveEndDate, inExamPeriod, isSkipped, occurrencesOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "@/components/classes";
 import { allStats, byRisk } from "@/lib/attendance";
 import { useNow } from "@/lib/hooks";
@@ -48,7 +48,8 @@ export default function TodayPage() {
     else {
       // Same teaching-week numbers as the calendar and "runs in weeks".
       const week = teachingWeekOf(data, todayIso) ?? 1;
-      weekLabel = `Week ${Math.min(semester.teachingWeeks, Math.max(1, week))} of ${semester.teachingWeeks}`;
+      // After the last teaching week, the rest of the semester is exams (never "Week 12 of 11").
+      weekLabel = week > semester.teachingWeeks ? "Exam period" : `Week ${Math.max(1, week)} of ${semester.teachingWeeks}`;
     }
   }
 
@@ -179,6 +180,7 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
   const sem = data.semester!;
   const semEnd = effectiveEndDate(data)!;
   const inSemester = iso >= sem.startDate && iso <= semEnd;
+  const exams = inExamPeriod(data, iso);
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const statsById = new Map(allStats(data, now).map((s) => [s.unit.id, s]));
   const backOn = brk ? format(addDays(parseISO(brk.end), 1), "EEE d MMM") : "";
@@ -209,8 +211,8 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
       {list.length === 0 && !brk ? (
         <EmptyState
           icon={<Coffee size={18} />}
-          title={inSemester ? "No classes today" : "Outside teaching weeks"}
-          body={inSemester ? "Free day. Maybe knock out a deadline?" : "Enjoy the break."}
+          title={exams ? "Exam period" : inSemester ? "No classes today" : "Outside teaching weeks"}
+          body={exams ? "Teaching weeks are over. Good luck with your exams 🍀" : inSemester ? "Free day. Maybe knock out a deadline?" : "Enjoy the break."}
         />
       ) : (
         <ul className="mt-3 space-y-2">

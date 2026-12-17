@@ -90,6 +90,13 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   - Old data had only `extendSemester`: unticked → `"lost"`, ticked → `"extend"` (`normalizeBreak` in `store.ts`).
     `extendSemester` is kept in step for older app versions; if one changes it, the flag wins.
 - **Weeks:** `Slot.weeks` (blank = every week). Off-weeks are hidden and not counted.
+- **Week numbers** (`teachingWeekOf`) count whole Mon–Sun weeks: week 1 is the week the semester starts in, the
+  number only changes on Mondays, a week with any teaching day counts, and weeks entirely inside a pausing break
+  (`moved`/`extend`) are skipped. (It used to count days, so a 45-day strike made the number change mid-week.)
+- **Exam period:** semesters officially end after the final exams. After the last teaching week, up to the end date,
+  regular classes get status `"exams"` (hidden, not counted; `inExamPeriod()`). Today and the calendar say
+  "Exam period", never "week 12 of 11". Extra/moved classes there still count. Setup says "then N weeks of exams"
+  and only offers a fix when the teaching weeks don't fit inside the dates.
 
 **Timetable import**
 - The user reviews everything before saving.

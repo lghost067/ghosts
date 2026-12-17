@@ -77,6 +77,7 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 - **Weeks:** a class can run in only some teaching weeks ("labs in weeks 3, 5, 7, 9, 11", "1-6, 8-12"). Off-weeks
   don't show on Today or the calendar and don't count towards the 80% total. Imports pick it up from a Weeks column,
   and you can edit it per class. Week 1 is the week the semester starts; breaks pause the count unless their classes are lost.
+- **Exam period:** after the last teaching week, the rest of the semester (up to its end date) is exam time: no regular classes, and Today and the calendar say "Exam period".
 - **Take-home CATs:** CATs are either **sit-in** (venue and time) or **take-home** (handed out, then due by a date), with their own badge, countdown and filter.
 
 ### The skip maths

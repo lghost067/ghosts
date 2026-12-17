@@ -9,7 +9,8 @@ import { addDays, differenceInCalendarDays, isAfter, parseISO } from "date-fns";
 import type { Absence, AppData, Break, ClassException, ClassMode, SlotKind } from "./types";
 import { dayIndexOf, toISODate, weekStart } from "./utils";
 
-export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break" | "offweek";
+/** "exams": a regular class after the last teaching week (the rest of the semester is exam time). */
+export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break" | "offweek" | "exams";
 
 export interface Occurrence {
   /** Stable id of this class occurrence: `slotId@usualDate` for timetable classes, `extra:id` for extras. */
@@ -33,28 +34,44 @@ export interface Occurrence {
 }
 
 /** True if the class takes place (counts towards attendance). */
-export const happens = (o: Occurrence) => o.status !== "cancelled" && o.status !== "break" && o.status !== "offweek";
+export const happens = (o: Occurrence) => o.status !== "cancelled" && o.status !== "break" && o.status !== "offweek" && o.status !== "exams";
 
 /** Shown in lists? Break days and off-weeks are hidden (the day/week header says why). */
-export const visible = (o: Occurrence) => o.status !== "break" && o.status !== "offweek";
+export const visible = (o: Occurrence) => o.status !== "break" && o.status !== "offweek" && o.status !== "exams";
+
+/** Is every weekday (Mon–Fri) of the week starting `monday` inside a break that pauses the week count? */
+function weekFullyPaused(data: AppData, monday: Date) {
+  for (let i = 0; i < 5; i++) {
+    const iso = toISODate(addDays(monday, i));
+    if (!data.breaks.some((b) => b.effect !== "lost" && b.start <= iso && iso <= b.end)) return false;
+  }
+  return true;
+}
+
+// Week numbers per Monday, cached per version of the data (the schedule engine asks for every day).
+const weekCache = new WeakMap<AppData, Map<string, number>>();
 
 /**
- * Teaching week number of a date: week 1 is the week the semester starts in. Breaks that push the
- * semester back pause the count (the week after Christmas is still "week 9"); breaks your school
- * already planned around don't.
+ * Teaching week number of a date: week 1 is the week (Mon–Sun) the semester starts in, and the number
+ * only changes on Mondays. A week with at least one teaching day counts; weeks entirely inside a break
+ * that pauses the count (one the uni made room for, or that pushes the end back) are skipped, so the
+ * week after a 6-week strike is still the next week. Breaks whose classes are lost don't pause it.
  */
 export function teachingWeekOf(data: AppData, iso: string): number | null {
   const sem = data.semester;
   if (!sem || iso < sem.startDate) return null;
-  const first = weekStart(parseISO(sem.startDate));
-  let paused = 0;
-  for (const b of data.breaks) {
-    if (b.effect === "lost") continue; // lost classes still use up teaching weeks
-    const lo = b.start > sem.startDate ? b.start : sem.startDate;
-    const hi = b.end < iso ? b.end : toISODate(addDays(parseISO(iso), -1));
-    if (lo <= hi) paused += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
+  const target = toISODate(weekStart(parseISO(iso)));
+  let cache = weekCache.get(data);
+  if (!cache) weekCache.set(data, (cache = new Map()));
+  const hit = cache.get(target);
+  if (hit !== undefined) return hit;
+  let week = 0;
+  for (let w = weekStart(parseISO(sem.startDate)); toISODate(w) <= target; w = addDays(w, 7)) {
+    if (!weekFullyPaused(data, w)) week++;
   }
-  return Math.floor((differenceInCalendarDays(parseISO(iso), first) - paused) / 7) + 1;
+  week = Math.max(1, week);
+  cache.set(target, week);
+  return week;
 }
 
 /** "1-6, 8-12" / "3,5,7,9,11" / "Wk 1–10" / "odd" → week numbers. Blank or "all" → undefined (every week). */
@@ -109,6 +126,18 @@ export function breakOn(data: AppData, iso: string): Break | undefined {
   return data.breaks.find((b) => b.start <= iso && iso <= b.end);
 }
 
+/**
+ * After the last teaching week, up to the semester's end date: exam time. Semesters officially end after
+ * the final exams, so the dates can be longer than the teaching weeks. No regular classes happen then.
+ */
+export function inExamPeriod(data: AppData, iso: string) {
+  const sem = data.semester;
+  const end = effectiveEndDate(data);
+  if (!sem || !end || iso < sem.startDate || iso > end || breakOn(data, iso)) return false;
+  const week = teachingWeekOf(data, iso);
+  return week !== null && week > sem.teachingWeeks;
+}
+
 export function occurrenceKey(slotId: string, usualDate: string) {
   return `${slotId}@${usualDate}`;
 }
@@ -144,7 +173,7 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
         const iso = toISODate(d);
         const dow = dayIndexOf(d);
         const brk = breakOn(data, iso);
-        const weekNo = data.timetable.some((sl) => sl.weeks?.length) ? teachingWeekOf(data, iso) : null;
+        const weekNo = teachingWeekOf(data, iso);
         for (const slot of data.timetable) {
           if (slot.day !== dow) continue;
           const key = occurrenceKey(slot.id, iso);
@@ -156,6 +185,7 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
           if (exc?.cancelled) status = "cancelled";
           else if (changed) status = "changed";
           else if (brk) status = "break"; // a venue/online change you made overrides the break
+          else if (weekNo !== null && weekNo > sem.teachingWeeks) status = "exams";
           else if (slot.weeks?.length && weekNo !== null && !slot.weeks.includes(weekNo)) status = "offweek";
           out.push({
             key,

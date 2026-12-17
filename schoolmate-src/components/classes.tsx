@@ -48,6 +48,7 @@ const STATUS_BADGE: Partial<Record<Occurrence["status"], { label: string; cls: s
   cancelled: { label: "Cancelled", cls: "bg-bad/12 text-bad" },
   break: { label: "Break", cls: "bg-surface-3 text-faint" },
   offweek: { label: "Not this week", cls: "bg-surface-3 text-faint" },
+  exams: { label: "Exam period", cls: "bg-surface-3 text-faint" },
 };
 
 export function StatusBadge({ o }: { o: Occurrence }) {
@@ -174,6 +175,11 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
           </div>
         )}
         {o.status === "break" && <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">No class: {o.breakName}. It doesn’t count towards attendance.</p>}
+        {o.status === "exams" && (
+          <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            No class: teaching weeks are over and it’s exam time. It doesn’t count towards attendance.
+          </p>
+        )}
         {o.status === "offweek" && (
           <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
             Not this week: it only runs in weeks {formatWeeks(slot?.weeks)}, so it doesn’t count towards attendance.

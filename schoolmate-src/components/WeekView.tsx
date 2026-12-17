@@ -3,7 +3,7 @@
 import { addDays, addWeeks, format, isSameDay, parseISO } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { effectiveEndDate, isSkipped, occurrencesBetween, breakOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
+import { effectiveEndDate, inExamPeriod, isSkipped, occurrencesBetween, breakOn, teachingWeekOf, visible, type Occurrence } from "@/lib/schedule";
 import type { AppData, DayIndex } from "@/lib/types";
 import { DAYS, DAYS_SHORT, cn, dayIndexOf, fmtRange, fmtTime, minutesOf, tint, toISODate, weekStart } from "@/lib/utils";
 import { ClassSheet, ExtraClassModal, StatusBadge, WhereLabel } from "./classes";
@@ -22,12 +22,13 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
 
   const sem = data.semester;
   const semEnd = effectiveEndDate(data);
-  const inTeaching = (iso: string) => !!sem && iso >= sem.startDate && !!semEnd && iso <= semEnd;
+  const inTeaching = (iso: string) => !!sem && iso >= sem.startDate && !!semEnd && iso <= semEnd && !inExamPeriod(data, iso);
 
   const weekIso = [0, 1, 2, 3, 4, 5, 6].map((d) => toISODate(addDays(anchor, d)));
   // Same teaching-week numbers the "runs in weeks" feature uses (breaks that push the semester back pause it).
   const labelDay = weekIso.find((iso) => inTeaching(iso) && !breakOn(data, iso));
   const weekNo = labelDay ? teachingWeekOf(data, labelDay) : null;
+  const examDays = weekIso.filter((iso) => inExamPeriod(data, iso));
   const occ = occurrencesBetween(data, weekIso[0], weekIso[6]);
   const weekendUsed = data.timetable.some((s) => s.day >= 5) || occ.some((o) => dayIndexOf(parseISO(o.date)) >= 5);
   const days = (weekendUsed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4]) as DayIndex[];
@@ -61,7 +62,14 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
             {sem && (
               <p className="text-xs text-faint">
                 {[
-                  weekNo !== null ? `Teaching week ${weekNo} of ${sem.teachingWeeks}` : breaksThisWeek.length ? "" : "Outside teaching weeks",
+                  weekNo !== null
+                    ? `Teaching week ${weekNo} of ${sem.teachingWeeks}`
+                    : examDays.length
+                      ? "📝 Exam period"
+                      : breaksThisWeek.length
+                        ? ""
+                        : "Outside teaching weeks",
+                  weekNo !== null && examDays.length ? "📝 Exams start" : "",
                   breaksThisWeek.length ? `🏖️ ${breaksThisWeek.map((b) => b.name).join(", ")}` : "",
                 ]
                   .filter(Boolean)
@@ -97,7 +105,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                   "flex flex-col items-center rounded-lg py-1.5 text-xs transition",
                   mobileDay === d ? "bg-surface-3 text-fg" : "text-muted",
                   weekIso[d] === toISODate(now) && mobileDay !== d && "text-accent",
-                  brk && "opacity-60"
+                  (brk || examDays.includes(weekIso[d])) && "opacity-60"
                 )}
               >
                 <span className="font-medium">{DAYS_SHORT[d]}</span>
@@ -120,6 +128,9 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
           return (
             <div className="space-y-2">
               {brk && <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-center text-[13px] text-muted">🏖️ {brk.name}: no regular classes</p>}
+              {examDays.includes(iso) && (
+                <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-center text-[13px] text-muted">📝 Exam period: no regular classes</p>
+              )}
               {evs.map((e) => (
                 <button key={e.id} type="button" onClick={() => openEditor(e)} className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line-strong px-3 py-2 text-left text-xs">
                   <Badge className="bg-warn/12 text-warn">{eventLabel(e)}</Badge>
@@ -128,7 +139,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                 </button>
               ))}
               {!brk && !inTeaching(iso) && shown.length > 0 && <p className="px-1 text-xs text-faint">Outside teaching weeks.</p>}
-              {shown.length === 0 && !brk && <p className="rounded-lg border border-line px-3 py-8 text-center text-sm text-muted">No classes on {DAYS[mobileDay]} 😌</p>}
+              {shown.length === 0 && !brk && !examDays.includes(iso) && <p className="rounded-lg border border-line px-3 py-8 text-center text-sm text-muted">No classes on {DAYS[mobileDay]} 😌</p>}
               {shown.map((o) => {
                 const unit = unitOf(o.unitId);
                 if (!unit) return null;
@@ -182,6 +193,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                 </div>
                 <div className="mt-1 space-y-1">
                   {brk && <p className="truncate text-[10.5px] font-medium text-faint">🏖️ {brk.name}</p>}
+                  {examDays.includes(iso) && <p className="truncate text-[10.5px] font-medium text-faint">📝 Exams</p>}
                   {eventsOn(iso).map((e) => {
                     const u = e.unitId ? unitOf(e.unitId) : undefined;
                     return (
