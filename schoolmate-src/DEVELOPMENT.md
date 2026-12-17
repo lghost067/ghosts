@@ -57,6 +57,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek`). Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
 | `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
 | `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events, profile). |
+| `lib/loader.ts`, `components/LoadingScreen.tsx` | The loading screen (a boy with a backpack running along the bar into a school; original SVG, CSS in `globals.css` under `sm-`). Shows only for real waits: `boot` (in the prerendered HTML, fades in after 0.4s, so fast opens never see it), sign-in (first sync after a sign-in, via a sessionStorage flag in `account.ts`), timetable import (`showLoader`/`hideLoader`), plus a ~1.5s `daily` run on the first open of each day (`schoolmate:intro-day`, tap to skip). Visible at least ~1s. Reduce motion: he stands still. |
 | `lib/progress.ts` | Progress rings: `semesterProgress()` (calendar days from start to `effectiveEndDate`) and `courseProgress()` (start month → end of the last month), `pct()` never shows 100% while still going. Drawn by `components/ProgressRing.tsx`. |
 | `lib/profile.ts` | Profile helpers: `normalizeProfile`, course length conversion between semesters/trimesters/years (`MONTHS_PER`: 6/4/12), `courseEnd()`, initials and first name. |
 | `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
@@ -142,7 +143,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
-- Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, then 4 loading screen, 6 GPA, 7 progress
+- Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, 4 loading screen ✅, then 6 GPA, 7 progress
   graph, 5 study planner. Decisions are written in the issue.
 - Other ideas mentioned but not started: reminders before CATs/deadlines, "import as one-off events" for
   orientation/welcome-week schedules, a committed browser test suite, an offline-install service worker.

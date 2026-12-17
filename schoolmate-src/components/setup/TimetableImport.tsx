@@ -1,5 +1,6 @@
 "use client";
 
+import { hideLoader, showLoader } from "@/lib/loader";
 import {
   AlertCircle,
   ArrowRight,
@@ -42,6 +43,7 @@ export function TimetableImport({ onNext }: { onNext?: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
+    const loaderId = showLoader("import");
     setBusy(true);
     setError("");
     setFileName(file.name);
@@ -57,6 +59,7 @@ export function TimetableImport({ onNext }: { onNext?: () => void }) {
       setRows(null);
     } finally {
       setBusy(false);
+      hideLoader(loaderId);
     }
   };
 

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { AccountBoot, AccountChip, Avatar, SyncIcon } from "./account";
 import { EventEditorProvider, useEventEditor } from "./EventEditor";
 import { ProfileAvatar, ProfileLink } from "./profile";
+import { LoadingScreen } from "./LoadingScreen";
 import { useAccount } from "@/lib/account";
 import { Button } from "./ui";
 
@@ -48,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <BottomNav />
         <QuickAddFab />
         {data && <AccountBoot />}
+        <LoadingScreen booting={!data} />
       </div>
     </EventEditorProvider>
   );

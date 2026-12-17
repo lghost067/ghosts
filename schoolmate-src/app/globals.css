@@ -100,3 +100,108 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 .animate-pop {
   animation: pop-in 160ms ease-out;
 }
+
+
+/* ---------------- loading screen (components/LoadingScreen.tsx) */
+@keyframes sm-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* The boot screen is in the prerendered HTML: it only appears if the app takes over 0.4s to load. */
+.sm-boot {
+  animation: sm-fade-in 200ms ease-out 400ms both;
+}
+.sm-fade {
+  animation: sm-fade-in 180ms ease-out both;
+}
+/* Real waits: creep towards 90% (it never knows the real progress), then run the rest when done. */
+@keyframes sm-creep {
+  from {
+    width: 0;
+  }
+  to {
+    width: 90%;
+  }
+}
+.sm-creep {
+  animation: sm-creep 9s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+/* The daily "good morning" run. */
+@keyframes sm-intro {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.sm-intro {
+  animation: sm-intro 1.4s cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+}
+@keyframes sm-swing {
+  from {
+    transform: rotate(34deg);
+  }
+  to {
+    transform: rotate(-34deg);
+  }
+}
+@keyframes sm-swing-arm {
+  from {
+    transform: rotate(-42deg);
+  }
+  to {
+    transform: rotate(42deg);
+  }
+}
+.sm-leg.sm-a {
+  animation: sm-swing 0.22s ease-in-out infinite alternate;
+}
+.sm-leg.sm-b {
+  animation: sm-swing 0.22s ease-in-out infinite alternate-reverse;
+}
+.sm-arm.sm-a {
+  animation: sm-swing-arm 0.22s ease-in-out infinite alternate;
+}
+.sm-arm.sm-b {
+  animation: sm-swing-arm 0.22s ease-in-out infinite alternate-reverse;
+}
+@keyframes sm-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.6px);
+  }
+}
+.sm-bob {
+  animation: sm-bob 0.11s ease-in-out infinite alternate;
+}
+@keyframes sm-flag {
+  from {
+    transform: skewY(0deg);
+  }
+  to {
+    transform: skewY(-9deg);
+  }
+}
+.sm-flag {
+  animation: sm-flag 0.6s ease-in-out infinite alternate;
+}
+/* Reduce motion: the bar still fills, but he stands still at the start. */
+@media (prefers-reduced-motion: reduce) {
+  .sm-runner .sm-leg,
+  .sm-runner .sm-arm,
+  .sm-bob,
+  .sm-flag {
+    animation: none;
+  }
+  .sm-runner {
+    right: auto;
+    left: -6px;
+  }
+}

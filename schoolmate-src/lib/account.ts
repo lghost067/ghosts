@@ -14,6 +14,7 @@ import type { User } from "firebase/auth";
 import type { DocumentReference, Firestore, Unsubscribe } from "firebase/firestore";
 import { cloudConfigured, firebaseConfig, USE_EMULATOR } from "./firebase-config";
 import { getData, normalize, onLocalChange, setData, wipeDevice } from "./store";
+import { hideLoader, showLoader } from "./loader";
 import type { AppData } from "./types";
 import { uid as makeId } from "./utils";
 
@@ -281,6 +282,9 @@ async function startSync(user: AccountUser) {
     writeMeta(meta);
   }
 
+  // Right after you sign in, the loading screen runs while your data comes down from the cloud.
+  // (Normal app opens sync quietly in the background instead.)
+  const loaderId = takeSigningIn() ? showLoader("signin") : null;
   try {
     const snap = await fb.fs.getDoc(myRef);
     if (session !== syncSession) return; // signed out (or account deleted) while loading
@@ -308,6 +312,8 @@ async function startSync(user: AccountUser) {
     }
   } catch (e) {
     set({ status: navigator.onLine ? "error" : "offline", error: friendlyError(e) });
+  } finally {
+    if (loaderId !== null) hideLoader(loaderId);
   }
 
   // Live updates from your other devices.
@@ -345,6 +351,44 @@ function stopSync() {
 
 let started = false;
 
+/* A sign-in in progress, so the first sync after it shows the loading screen.
+   Kept in sessionStorage too, because Google sign-in can leave the page and come back (redirect). */
+const SIGNING_IN = "schoolmate:signing-in";
+let signingIn = false;
+
+function markSigningIn(on: boolean) {
+  signingIn = on;
+  try {
+    if (on) sessionStorage.setItem(SIGNING_IN, "1");
+    else sessionStorage.removeItem(SIGNING_IN);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+function takeSigningIn() {
+  let stored = false;
+  try {
+    stored = sessionStorage.getItem(SIGNING_IN) === "1";
+  } catch {
+    /* storage blocked */
+  }
+  const was = signingIn || stored;
+  if (was) markSigningIn(false);
+  return was;
+}
+
+/** Runs a sign-in call, remembering it so the first sync shows the loading screen. */
+async function signingInWith<T>(fn: () => Promise<T>) {
+  markSigningIn(true);
+  try {
+    return await fn();
+  } catch (e) {
+    markSigningIn(false);
+    throw e;
+  }
+}
+
 /** Call once on app start (client only). */
 export function initAccount() {
   if (started || !cloudConfigured) return;
@@ -356,7 +400,11 @@ export function initAccount() {
         const user = u ? toUser(u) : null;
         set({ ready: true, user, status: user ? state.status : "off", conflict: user ? state.conflict : null });
         if (user) startSync(user);
-        else stopSync();
+        else {
+          stopSync();
+          // A Google redirect that never finished: forget it (unless a sign-in is running right now).
+          if (!signingIn) markSigningIn(false);
+        }
       });
     })
     .catch((e) => set({ ready: true, status: "error", error: friendlyError(e) }));
@@ -372,22 +420,25 @@ export async function signInWithGoogle() {
   const { auth, authInstance } = await loadFirebase();
   const provider = new auth.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  try {
-    await auth.signInWithPopup(authInstance, provider);
-  } catch (e) {
-    if ((e as { code?: string }).code === "auth/popup-blocked") return auth.signInWithRedirect(authInstance, provider);
-    throw e;
-  }
+  await signingInWith(async () => {
+    try {
+      await auth.signInWithPopup(authInstance, provider);
+    } catch (e) {
+      // The redirect leaves the page; the flag waits in sessionStorage for when it comes back.
+      if ((e as { code?: string }).code === "auth/popup-blocked") return auth.signInWithRedirect(authInstance, provider);
+      throw e;
+    }
+  });
 }
 
 export async function signInWithEmail(email: string, password: string) {
   const { auth, authInstance } = await loadFirebase();
-  await auth.signInWithEmailAndPassword(authInstance, email.trim(), password);
+  await signingInWith(() => auth.signInWithEmailAndPassword(authInstance, email.trim(), password));
 }
 
 export async function createAccount(name: string, email: string, password: string) {
   const { auth, authInstance } = await loadFirebase();
-  const cred = await auth.createUserWithEmailAndPassword(authInstance, email.trim(), password);
+  const cred = await signingInWith(() => auth.createUserWithEmailAndPassword(authInstance, email.trim(), password));
   if (name.trim()) {
     await auth.updateProfile(cred.user, { displayName: name.trim() });
     set({ user: toUser(cred.user) });
