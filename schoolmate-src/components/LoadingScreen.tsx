@@ -195,7 +195,7 @@ export function LoadingScreen({ booting }: { booting: boolean }) {
         {/* After the bar, so it's drawn on top: the bar ends at the door and he runs inside. */}
         <School />
       </div>
-      <p key={line} className="animate-pop max-w-[18rem] text-center text-sm text-muted">
+      <p key={line} className="animate-pop max-w-[20rem] text-center text-sm text-balance text-muted">
         {LINES[line]}…
       </p>
       <p className={cn("text-[11px] text-faint", !canSkip && "invisible")}>Tap to skip</p>
