@@ -6,9 +6,9 @@ import { useState } from "react";
 import { deleteBreak, saveBreak } from "@/lib/actions";
 import { breakLength, effectiveEndDate, occurrencesBetween } from "@/lib/schedule";
 import { useData } from "@/lib/store";
-import type { Break } from "@/lib/types";
-import { plural, toISODate, uid } from "@/lib/utils";
-import { Button, Card, Checkbox, EmptyState, Field, Input, Modal } from "../ui";
+import type { Break, BreakEffect } from "@/lib/types";
+import { cn, plural, toISODate, uid } from "@/lib/utils";
+import { Button, Card, EmptyState, Field, Input, Modal } from "../ui";
 
 const fmt = (iso: string) => format(parseISO(iso), "EEE d MMM yyyy");
 
@@ -22,7 +22,8 @@ export function BreaksEditor() {
 
   const add = () => {
     const start = toISODate(new Date());
-    setEditing({ id: uid(), name: "", start, end: toISODate(addDays(new Date(), 13)), extendSemester: false });
+    // Most breaks (Christmas, a strike the uni makes up for) are already built into the semester's dates.
+    setEditing({ id: uid(), name: "", start, end: toISODate(addDays(new Date(), 13)), effect: "moved", extendSemester: false });
   };
 
   return (
@@ -44,7 +45,7 @@ export function BreaksEditor() {
       ) : (
         <ul className="space-y-2">
           {sorted.map((b) => {
-            const lost = occurrencesBetween(data, b.start, b.end).filter((o) => o.status === "break").length;
+            const missed = occurrencesBetween(data, b.start, b.end).filter((o) => o.status === "break").length;
             return (
               <li key={b.id} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5">
                 <span className="text-lg">🏖️</span>
@@ -53,9 +54,7 @@ export function BreaksEditor() {
                   <p className="text-xs text-muted">
                     {fmt(b.start)} → {fmt(b.end)} · {plural(breakLength(b), "day")}
                   </p>
-                  <p className="text-xs text-faint">
-                    {plural(lost, "class", "classes")} ignored{b.extendSemester ? " · end date pushed back" : ""}
-                  </p>
+                  <p className="text-xs text-faint">{effectSummary(b, missed)}</p>
                 </div>
                 <Button variant="ghost" size="icon-sm" onClick={() => setEditing(b)} aria-label={`Edit ${b.name}`}>
                   <Pencil size={14} />
@@ -129,16 +128,72 @@ function BreakModal({ b, isNew, onClose }: { b: Break; isNew: boolean; onClose: 
         </div>
         {d.end < d.start && <p className="-mt-2 text-xs text-bad">The last day can’t be before the first day.</p>}
         {ok && <p className="-mt-2 text-xs text-faint">{plural(breakLength(d), "day")} off. Classes resume {format(addDays(parseISO(d.end), 1), "EEE d MMM")}.</p>}
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-surface-2 p-3">
-          <span className="pt-0.5">
-            <Checkbox checked={d.extendSemester} onChange={() => setD({ ...d, extendSemester: !d.extendSemester })} label="Push the semester end back" />
-          </span>
-          <span className="text-[13px]">
-            <span className="font-medium">Push the semester end back {plural(breakLength(d), "day")}</span>
-            <span className="block text-xs text-muted">Ignore if your school re-programmed the calendar themselves.</span>
-          </span>
-        </label>
+        <EffectPicker value={d.effect} days={breakLength(d)} onChange={(effect) => setD({ ...d, effect })} />
       </div>
     </Modal>
+  );
+}
+
+/** One line under each break in the list: what it does to the semester. */
+function effectSummary(b: Break, missed: number) {
+  const classes = plural(missed, "class", "classes");
+  if (b.effect === "lost") return `${classes} lost · week count keeps going`;
+  if (b.effect === "extend") return `End date pushed back ${plural(breakLength(b), "day")} · week count pauses`;
+  return `Uni moved the end date · week count pauses`;
+}
+
+const EFFECTS: { value: BreakEffect; title: string; body: (days: string) => string }[] = [
+  {
+    value: "moved",
+    title: "My uni already moved the end date",
+    body: () => "The end date you entered already makes up for this break. No classes are lost, and the week count pauses.",
+  },
+  {
+    value: "extend",
+    title: "Push the end date back for me",
+    body: (days) => `Adds ${days} to the end date. No classes are lost, and the week count pauses.`,
+  },
+  {
+    value: "lost",
+    title: "These classes are lost",
+    body: () => "The uni won’t make them up. Each unit’s total classes (and skips allowed) goes down, and the week count keeps going.",
+  },
+];
+
+/** What happens to the semester: a 3-way choice instead of the old "push the end back" checkbox. */
+function EffectPicker({ value, days, onChange }: { value: BreakEffect; days: number; onChange: (v: BreakEffect) => void }) {
+  return (
+    <div role="radiogroup" aria-label="What happens to the semester?">
+      <p className="mb-1.5 text-[13px] font-medium text-muted">What happens to the semester?</p>
+      <div className="grid gap-2">
+        {EFFECTS.map((o) => {
+          const on = value === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                "flex items-start gap-3 rounded-lg border p-3 text-left transition",
+                on ? "border-accent/60 bg-accent/[0.07]" : "border-line bg-surface-2 hover:border-line-strong"
+              )}
+            >
+              <span
+                className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border", on ? "border-accent" : "border-line-strong")}
+                aria-hidden
+              >
+                {on && <span className="h-2 w-2 rounded-full bg-accent" />}
+              </span>
+              <span className="text-[13px]">
+                <span className="font-medium">{o.title}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-muted">{o.body(plural(days, "day"))}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

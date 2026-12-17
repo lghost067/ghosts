@@ -22,7 +22,17 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
   const [saved, setSaved] = useState(false);
 
   const valid = draft.startDate && draft.endDate && draft.endDate > draft.startDate && draft.teachingWeeks > 0;
-  const computedWeeks = valid ? Math.ceil((differenceInCalendarDays(parseISO(draft.endDate), parseISO(draft.startDate)) + 1) / 7) : null;
+  const spanDays = valid ? differenceInCalendarDays(parseISO(draft.endDate), parseISO(draft.startDate)) + 1 : 0;
+  // Breaks the uni already made room for sit inside the dates without being teaching weeks.
+  let movedDays = 0;
+  for (const b of data.breaks) {
+    if (!valid || b.effect !== "moved") continue;
+    const lo = b.start > draft.startDate ? b.start : draft.startDate;
+    const hi = b.end < draft.endDate ? b.end : draft.endDate;
+    if (lo <= hi) movedDays += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
+  }
+  const spanWeeks = valid ? Math.ceil(spanDays / 7) : null;
+  const computedWeeks = valid ? Math.max(1, Math.ceil((spanDays - movedDays) / 7)) : null;
   const set = <K extends keyof Semester>(k: K, v: Semester[K]) => {
     setSaved(false);
     setDraft({ ...draft, [k]: v });
@@ -45,7 +55,7 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
           hint={
             computedWeeks && computedWeeks !== draft.teachingWeeks ? (
               <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline" onClick={() => set("teachingWeeks", computedWeeks)}>
-                <Wand2 size={11} /> dates span {computedWeeks} weeks
+                <Wand2 size={11} /> {movedDays ? `${spanWeeks} weeks − breaks = ${computedWeeks}` : `dates span ${computedWeeks} weeks`}
               </button>
             ) : (
               "used to count total classes"
@@ -56,7 +66,7 @@ export function SemesterForm({ onSaved }: { onSaved?: () => void }) {
         </Field>
         <div className="flex items-end">
           <p className="text-xs leading-relaxed text-faint">
-            Each unit’s total classes = classes per week × {draft.teachingWeeks} weeks. Exam weeks shouldn’t count — only teaching weeks.
+            Each unit’s total classes = classes per week × {draft.teachingWeeks} weeks. Only count weeks with classes: leave out exam weeks and holidays.
           </p>
         </div>
       </div>

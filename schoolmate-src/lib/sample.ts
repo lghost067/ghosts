@@ -101,7 +101,7 @@ export function sampleData(now = new Date()): AppData {
     },
   ];
   const breaks: Break[] = [
-    { id: uid(), name: "Holiday break", start: iso(addWeeks(nextWeek, 1), 0), end: iso(addWeeks(nextWeek, 2), 6), extendSemester: true },
+    { id: uid(), name: "Holiday break", start: iso(addWeeks(nextWeek, 1), 0), end: iso(addWeeks(nextWeek, 2), 6), effect: "extend", extendSemester: true },
   ];
 
   // Spread past skips over earlier weeks: OS safe, Networks amber, Numerical in the danger zone.

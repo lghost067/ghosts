@@ -72,10 +72,10 @@ cd .. && git add schoolmate schoolmate-src && git commit -m "Update Schoolmate" 
 - **One-off changes:** tap any class on a date to **move** it, **cancel** it, or switch its **venue / online** status for that date only. **Back to normal** undoes it.
 - **Extra classes:** add impromptu or make-up classes on a specific date (from Today or the week view). They count towards attendance, even during a break.
 - **Online or physical:** every class has a type, and online classes can have a meeting link with a **Join** button.
-- **Breaks:** Christmas, strikes, reading weeks (Setup → Semester & breaks). No regular classes happen on those days. Each break can **push the semester end back** (the time is made up) or not (the classes are lost, and your total and skip budget shrink).
+- **Breaks:** Christmas, strikes, reading weeks (Setup → Semester & breaks). No regular classes happen on those days. Each break says what happens to the semester: **your uni already moved the end date** (the default: no classes lost), **push the end date back for you**, or **the classes are lost** (your total and skip budget shrink).
 - **Weeks:** a class can run in only some teaching weeks ("labs in weeks 3, 5, 7, 9, 11", "1-6, 8-12"). Off-weeks
   don't show on Today or the calendar and don't count towards the 80% total. Imports pick it up from a Weeks column,
-  and you can edit it per class. Week 1 is the week the semester starts; breaks that push the semester back pause the count.
+  and you can edit it per class. Week 1 is the week the semester starts; breaks pause the count unless their classes are lost.
 - **Take-home CATs:** CATs are either **sit-in** (venue and time) or **take-home** (handed out, then due by a date), with their own badge, countdown and filter.
 
 ### The skip maths

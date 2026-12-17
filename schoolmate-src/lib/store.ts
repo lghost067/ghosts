@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { AppData } from "./types";
+import type { AppData, Break, BreakEffect } from "./types";
 import { DEFAULT_SETTINGS, emptyData, sampleData } from "./sample";
 import { normalizeProfile } from "./profile";
 
@@ -12,6 +12,17 @@ const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
+}
+
+/**
+ * Breaks from before the 3-way choice only had `extendSemester` (unticked = classes lost).
+ * An older app version only edits that flag, so if it disagrees with `effect`, the flag wins.
+ */
+function normalizeBreak(b: Break): Break {
+  const flag = !!b.extendSemester;
+  let effect: BreakEffect = b.effect === "moved" || b.effect === "extend" || b.effect === "lost" ? b.effect : flag ? "extend" : "lost";
+  if ((effect === "extend") !== flag) effect = flag ? "extend" : "lost";
+  return { ...b, effect, extendSemester: effect === "extend" };
 }
 
 /** Fill in anything missing so older or hand-edited backups still load. */
@@ -36,7 +47,7 @@ export function normalize(raw: unknown): AppData {
     })),
     exceptions: arr(r.exceptions).map((x) => ({ ...x, cancelled: !!x.cancelled, note: x.note ?? "" })),
     extras: arr(r.extras).map((x) => ({ ...x, mode: x.mode ?? "physical", link: x.link ?? "", note: x.note ?? "", venue: x.venue ?? "" })),
-    breaks: arr(r.breaks).map((b) => ({ ...b, extendSemester: !!b.extendSemester })),
+    breaks: arr(r.breaks).map(normalizeBreak),
     absences: arr(r.absences),
     events: arr(r.events).map((e) => ({
       ...e,

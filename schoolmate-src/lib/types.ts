@@ -67,13 +67,24 @@ export interface ExtraClass {
   note: string;
 }
 
+/**
+ * What a break does to the semester:
+ * - "moved": the uni already moved the end date to make up for it (the end date entered includes it).
+ *   No classes are lost and the teaching-week count pauses.
+ * - "extend": the app pushes the end date back by the break's length. No classes lost, the week count pauses.
+ * - "lost": the classes are never made up. Each unit's total goes down; the week count keeps going.
+ */
+export type BreakEffect = "moved" | "extend" | "lost";
+
 /** Christmas break, strikes… No regular classes happen between start and end (inclusive). */
 export interface Break {
   id: string;
   name: string;
   start: string; // yyyy-MM-dd
   end: string; // yyyy-MM-dd
-  extendSemester: boolean; // push the semester end date back by the break's length
+  effect: BreakEffect;
+  /** Kept in step with `effect` (true only for "extend") for older app versions, which only know this flag. */
+  extendSemester: boolean;
 }
 
 export interface Absence {

@@ -1,6 +1,7 @@
 import { differenceInCalendarDays, isBefore, parseISO } from "date-fns";
 import { breakOn, happens, hasStarted, occurrencesBetween, type Occurrence } from "./schedule";
 import type { AppData, Unit } from "./types";
+import { toISODate } from "./utils";
 
 export type SkipLevel = "safe" | "careful" | "danger" | "over";
 
@@ -57,18 +58,18 @@ export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[
       // Exact: every class that really happens (breaks, cancellations, moves and extras included).
       total = mine.filter(happens).length;
     } else {
-      // Classes/week × teaching weeks, adjusted for one-offs and breaks that don't extend the semester.
-      // (Breaks that push the semester back don't lose classes, the weeks just shift.)
+      // Classes/week × teaching weeks, adjusted for one-offs and breaks whose classes are lost.
+      // (Breaks the uni made room for, or that push the end back, don't lose classes: the weeks just shift.)
       let lost = 0;
       if (slots.length) {
         lost =
           mine.filter((o) => o.status === "cancelled" && o.slotId).length +
-          mine.filter((o) => o.status === "break" && !breakOn(data, o.date)?.extendSemester).length +
+          mine.filter((o) => o.status === "break" && breakOn(data, o.date)?.effect === "lost").length +
           // Classes that only run in some weeks ("labs in weeks 3, 5, 7, 9, 11").
           mine.filter((o) => o.status === "offweek").length;
       } else {
         for (const b of data.breaks) {
-          if (b.extendSemester) continue;
+          if (b.effect !== "lost") continue;
           const lo = b.start > semester.startDate ? b.start : semester.startDate;
           const hi = b.end < semester.endDate ? b.end : semester.endDate;
           if (lo <= hi) lost += perWeek * Math.floor((differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1) / 7);
@@ -81,7 +82,15 @@ export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[
     if (slots.length) {
       held = mine.filter((o) => happens(o) && hasStarted(o, now)).length;
     } else if (!isBefore(now, start)) {
-      const weeksDone = Math.floor((differenceInCalendarDays(now, start) + 1) / 7);
+      // Break days don't count as weeks of classes.
+      const today = toISODate(now);
+      let off = 0;
+      for (const b of data.breaks) {
+        const lo = b.start > semester.startDate ? b.start : semester.startDate;
+        const hi = b.end < today ? b.end : today;
+        if (lo <= hi) off += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
+      }
+      const weeksDone = Math.max(0, Math.floor((differenceInCalendarDays(now, start) + 1 - off) / 7));
       held = weeksDone * perWeek + mine.filter((o) => hasStarted(o, now)).length;
     }
     held = Math.min(held, total);

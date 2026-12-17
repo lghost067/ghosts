@@ -74,7 +74,8 @@ export function deleteExtra(id: string) {
 
 /* ---------------- breaks */
 
-export function saveBreak(b: Break) {
+export function saveBreak(input: Break) {
+  const b = { ...input, extendSemester: input.effect === "extend" };
   update((d) => ({ breaks: d.breaks.some((x) => x.id === b.id) ? d.breaks.map((x) => (x.id === b.id ? b : x)) : [...d.breaks, b] }));
 }
 

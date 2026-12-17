@@ -49,7 +49,7 @@ export function teachingWeekOf(data: AppData, iso: string): number | null {
   const first = weekStart(parseISO(sem.startDate));
   let paused = 0;
   for (const b of data.breaks) {
-    if (!b.extendSemester) continue;
+    if (b.effect === "lost") continue; // lost classes still use up teaching weeks
     const lo = b.start > sem.startDate ? b.start : sem.startDate;
     const hi = b.end < iso ? b.end : toISODate(addDays(parseISO(iso), -1));
     if (lo <= hi) paused += differenceInCalendarDays(parseISO(hi), parseISO(lo)) + 1;
@@ -101,7 +101,7 @@ export function breakLength(b: Break) {
 /** Semester end after breaks that push it back. */
 export function effectiveEndDate(data: AppData): string | null {
   if (!data.semester) return null;
-  const extra = data.breaks.filter((b) => b.extendSemester).reduce((n, b) => n + breakLength(b), 0);
+  const extra = data.breaks.filter((b) => b.effect === "extend").reduce((n, b) => n + breakLength(b), 0);
   return toISODate(addDays(parseISO(data.semester.endDate), extra));
 }
 
