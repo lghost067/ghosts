@@ -197,6 +197,23 @@ def write_day_blocks_pdf(path):
     SimpleDocTemplate(path, pagesize=landscape(A4)).build(story)
 
 
+def tidy_sheet(sh, widths):
+    """Column widths, wrapped text and thin borders, like a real timetable sheet."""
+    from openpyxl.styles import Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    thin = Side(style="thin", color="000000")
+    sh.page_setup.orientation = "landscape"
+    sh.sheet_properties.pageSetUpPr.fitToPage = True
+    sh.page_setup.fitToWidth, sh.page_setup.fitToHeight = 1, 0
+    for i, w in enumerate(widths, start=1):
+        sh.column_dimensions[get_column_letter(i)].width = w
+    for row in sh.iter_rows():
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            if c.row >= 3:
+                c.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+
 def write_days_down_xlsx(path):
     """2. Days down the side, sessions across the top. No course column: "BBIT 1.1:" labels inside cells,
     several units per cell (new lines or ";"), rooms in brackets."""
@@ -211,6 +228,7 @@ def write_days_down_xlsx(path):
     for row in sh.iter_rows(min_row=3, max_row=3):
         for c in row:
             c.font = Font(bold=True)
+    tidy_sheet(sh, [18, 42, 42, 42])
     wb.save(path)
 
 
@@ -235,6 +253,7 @@ def write_messy_list_xlsx(path):
         sh.append(list(r))
     sh.merge_cells("A5:A7")  # Monday covers three rows
     sh.merge_cells("A9:A10")  # Wednesday covers two
+    tidy_sheet(sh, [28, 22, 44, 24, 10])
     wb.save(path)
 
 
