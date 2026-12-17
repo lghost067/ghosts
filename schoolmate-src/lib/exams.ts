@@ -417,36 +417,47 @@ export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFull
 
 /* ---------------- matching to your units */
 
-const STOP = new Set(["and", "of", "for", "the", "to", "in", "i", "ii", "iii", "a", "an", "&"]);
-function words(s: string) {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 1 && !STOP.has(w));
-}
-/** "Maths found for Computer" ~ "Math foundation": words match when one starts with the other (4+ letters). */
-function nameScore(a: string, b: string) {
-  const wa = words(a);
-  const wb = words(b);
-  if (!wa.length || !wb.length) return 0;
-  const hit = (x: string, list: string[]) => list.some((y) => x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x))));
-  const short = wa.length <= wb.length ? wa : wb;
-  const long = short === wa ? wb : wa;
-  return short.filter((w) => hit(w, long)).length / short.length;
+const STOP = new Set(["and", "of", "for", "the", "to", "in", "a", "an", "with", "on"]);
+const NUMERALS: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", one: "1", two: "2", three: "3" };
+
+/** A name as words plus numbers ("Calculus II" → words [calculus], numbers [2]). */
+function nameParts(s: string) {
+  const tokens = s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const numbers = tokens.filter((t) => /^\d+$/.test(t) || t in NUMERALS).map((t) => NUMERALS[t] ?? String(Number(t)));
+  const words = tokens.filter((t) => !/^\d+$/.test(t) && !(t in NUMERALS) && t.length > 1 && !STOP.has(t));
+  return { words, numbers: numbers.sort().join(",") };
 }
 
-/** Which of your units an exam is for: same code first, then a close enough name. */
+/**
+ * How well two unit names match, 0–1 (0 = not the same unit). Used only when the codes differ.
+ * - Numbers must agree: "Calculus I" is not "Calculus II" ("1" and "I" are the same number).
+ * - Every word of the shorter name must be in the longer one. Words match when one starts with the
+ *   other (4+ letters), so "Intro" = "Introduction" and "Maths found" ~ "Math foundation".
+ * - At least half the longer name must match, so a vague "Programming" doesn't take
+ *   "Object Oriented Programming".
+ */
+function nameScore(a: string, b: string) {
+  const pa = nameParts(a);
+  const pb = nameParts(b);
+  if (!pa.words.length || !pb.words.length || pa.numbers !== pb.numbers) return 0;
+  const same = (x: string, y: string) => x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)));
+  const [short, long] = pa.words.length <= pb.words.length ? [pa.words, pb.words] : [pb.words, pa.words];
+  if (!short.every((w) => long.some((y) => same(w, y)))) return 0;
+  const covered = long.filter((y) => short.some((w) => same(w, y))).length / long.length;
+  return covered >= 0.5 ? covered : 0;
+}
+
+/**
+ * Which of your units an exam is for: the same code first, then a clearly matching name.
+ * If two of your units match a name equally well, neither is picked: you choose in the review.
+ */
 export function matchUnit(exam: Pick<ParsedExam, "codes" | "name">, units: Unit[]): Unit | null {
   const codes = new Set(exam.codes.map(normCode));
   const byCode = units.find((u) => u.code && codes.has(normCode(u.code)));
   if (byCode) return byCode;
-  let best: { u: Unit; s: number } | null = null;
-  for (const u of units) {
-    const s = nameScore(exam.name, u.name);
-    if (s >= 0.6 && (!best || s > best.s)) best = { u, s };
-  }
-  return best?.u ?? null;
+  const scored = units.map((u) => ({ u, s: nameScore(exam.name, u.name) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s);
+  if (!scored.length || (scored[1] && scored[1].s === scored[0].s)) return null;
+  return scored[0].u;
 }
 
 /** Your course: the one whose exams cover most of your units (by code; names break ties). */

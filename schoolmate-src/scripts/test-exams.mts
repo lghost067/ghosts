@@ -172,5 +172,41 @@ await list(
 const room101 = splitSubjects("BIT 1101 Intro to Computing (Room 101)", true);
 ok(room101.length === 1 && room101[0].venue === "Room 101", `"(Room 101)" is a room, not a second exam: ${JSON.stringify(room101)}`);
 
+console.log("\n---------------- name matching (when the codes differ)");
+{
+  const mine = [
+    unit("calc2", "SMA 200", "Calculus II"),
+    unit("oop", "SCS 210", "Object Oriented Programming"),
+    unit("prog", "SIT 101", "Programming"),
+    unit("math", "SCO 110", "Math foundation"),
+    unit("elec", "SCS 112", "Introduction to Electronics"),
+    unit("fund", "SCS 100", "Fundamentals of Computing"),
+    unit("disc", "SCS 111", "Discrete Structures"),
+    unit("prog1", "BIT 100", "Programming I"),
+  ];
+  const cases: [string, string, string | null][] = [
+    // must NOT match
+    ["SMA 101", "Calculus I", null],
+    ["SMA 300", "Calculus III", null],
+    ["SIT 220", "Object Oriented Analysis", null],
+    ["SMA 110", "Discrete Maths", null],
+    ["SIT 102", "Programming 2", null],
+    // must still match
+    ["SMA 299", "Calculus II", "calc2"],
+    ["SCS 114", "Maths found for Computer", "math"],
+    ["SCS 199", "Intro to Electronics", "elec"],
+    ["SCS 110", "Fundamentals of Comp", "fund"],
+    ["SIT 210", "Object Oriented Programming", "oop"],
+    ["BIT 199", "Programming 1", "prog1"],
+  ];
+  for (const [code, name, want] of cases) {
+    const got = matchUnit({ codes: [code], name }, mine)?.id ?? null;
+    ok(got === want, `${code} ${name} → ${got ?? "no match"}${want === got ? "" : ` (want ${want ?? "no match"})`}`);
+  }
+  // Two of your units match equally: tick neither, let you choose.
+  const twins = [unit("a", "AAA 100", "Business Statistics"), unit("b", "BBB 100", "Applied Statistics")];
+  ok(matchUnit({ codes: ["ZZZ 999"], name: "Statistics" }, twins) === null, "ambiguous (two equal matches) → no match");
+}
+
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll exam timetable checks passed.");
 process.exit(failures ? 1 : 0);
