@@ -124,7 +124,9 @@ function timeOf(text: string, ctx: Context): Span | null {
 }
 
 const CODE = /\b([A-Z]{2,5})\s?-?(\d{3,4}[A-Z]?)\b/g;
-const hasCode = (s: string) => new RegExp(CODE.source).test(s);
+/** A code typed in lowercase ("Sco 207 Web Development") only counts at the very start, or "Room 101" would be one. */
+const LEADING_CODE = /^([A-Za-z]{2,5})\s?-?(\d{3,4}[A-Za-z]?)\b/;
+const hasCode = (s: string) => new RegExp(CODE.source).test(s) || LEADING_CODE.test(s.trim());
 
 /** "SMA110/SMA102/SST102 Discrete Maths" → codes + name. (One subject; see splitSubjects for cells with several.) */
 export function splitSubject(text: string): { codes: string[]; name: string } {
@@ -157,7 +159,10 @@ export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
   const out: SubjectPart[] = [];
   for (const item of items) {
     const groups: { codes: string[]; start: number; end: number }[] = [];
-    for (const m of item.matchAll(CODE)) {
+    const found = [...item.matchAll(CODE)];
+    const lead = LEADING_CODE.exec(item);
+    if (lead && !found.some((m) => m.index === 0)) found.unshift(Object.assign([lead[0], lead[1].toUpperCase(), lead[2].toUpperCase()], { index: 0 }) as unknown as RegExpExecArray);
+    for (const m of found) {
       const start = m.index ?? 0;
       const last = groups[groups.length - 1];
       if (last && /^[\s/&,+]*$/.test(item.slice(last.end, start))) {
@@ -186,7 +191,8 @@ export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
           seg = seg.slice(0, v.index);
         }
       }
-      const name = clean(seg.replace(/\([^()]*\d[^()]*-[^()]*\)/g, " ")); // drop "(11-1)" notes from names
+      // Drop "(11-1)" time notes and number-only brackets like "(341)" (an old code) from names.
+      const name = clean(seg.replace(/\([^()]*\d[^()]*-[^()]*\)|\(\s*\d+\s*\)/g, " "));
       out.push({ codes: [...new Set(g.codes)], name, venue, course: clean(course) });
       course = nextCourse;
     });
@@ -196,7 +202,8 @@ export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
 
 /** Room without time notes and capacity counts: "PF3L8 (11-1)(70)" → "PF3L8". */
 function cleanRoom(text: string) {
-  return clean(text.replace(/\([^()]*\)/g, " "));
+  // Balanced brackets first, then broken ones the file cut off: "ADB 102 (10", "11-1)".
+  return clean(text.replace(/\([^()]*\)/g, " ").replace(/\([^()]*$/, " ").replace(/^[^()]*\)/, " "));
 }
 
 const cellText = (c: SheetCell | null | undefined) => (c ? clean(c.text) : "");
@@ -277,7 +284,11 @@ function parseDayBlocks(grid: SheetGrid, ctx: Context): ParsedExam[] {
       const roomText = b.room !== undefined ? cellText(row[b.room]) : "";
       const note = noteTime(roomText) ?? noteTime(subject);
       const time = note ?? (subjectCell?.bold && ctx.bold ? ctx.bold : null);
-      for (const part of splitSubjects(subject, b.room === undefined)) {
+      let parts = splitSubjects(subject, b.room === undefined);
+      // A real exam with no unit code ("Entrepreneurship Dev Skill"): only in a proper course row, never a note.
+      if (!parts.length && (course || b.lastCourse) && /[a-z]{3}/i.test(subject) && !boldRule(subject) && !roleOf(subject))
+        parts = [{ codes: [], name: clean(subject.replace(/\([^()]*\)/g, " ")), venue: "", course: "" }];
+      for (const part of parts) {
         out.push({
           date,
           start: time?.start ?? b.start,
@@ -384,10 +395,17 @@ export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFull
     const tries = [parseDayBlocks(g, ctx), parseSessionGrid(g, ctx), parseList(g, ctx)];
     exams.push(...tries.reduce((best, t) => (t.length > best.length ? t : best), [] as ParsedExam[]));
   }
+  // One course typed two ways ("Bach of Arts(E) Y4 S1" / "Bach of Arts (E)Y4 S1") is one course: use the first spelling.
+  const spelling = new Map<string, string>();
+  for (const e of exams) {
+    const key = e.course.toLowerCase().replace(/[\s.]/g, "");
+    if (!spelling.has(key)) spelling.set(key, e.course);
+    e.course = spelling.get(key)!;
+  }
   // The same exam can be listed twice (e.g. a combined class): keep one.
   const seen = new Set<string>();
   const unique = exams.filter((e) => {
-    const k = [e.course, e.date, e.start, e.codes.join("+"), e.room].join("|");
+    const k = [e.course, e.date, e.start, e.codes.join("+") || e.name.toLowerCase(), e.room].join("|");
     if (seen.has(k)) return false;
     seen.add(k);
     return true;

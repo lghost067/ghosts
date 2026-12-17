@@ -294,7 +294,45 @@ def write_days_down_docx(path):
     d.save(path)
 
 
+def write_quirks_xlsx(path):
+    """6. Quirks found in a real whole-school sheet (reproduced with made-up data): a code typed in lowercase,
+    an exam with no code, a room with a cut-off bracket, a number-only bracket in a name, one course typed
+    two ways, and the same exam listed twice."""
+    wb = openpyxl.Workbook()
+    sh = wb.active
+    rows = [
+        (2, "NOTE: UNITS IN BOLD PRINT WILL BE TAKEN BETWEEN 11:00 AM AND 1:00 PM"),
+    ]
+    sh.cell(row=1, column=3, value="RIVERBEND UNIVERSITY - EXAMINATIONS DRAFT TIMETABLE")
+    sh.cell(row=2, column=3, value=rows[0][1])
+    sh.cell(row=4, column=3, value="DAY ONE - MONDAY 18TH JANUARY, 2027")
+    sh.cell(row=6, column=3, value="MORNING - 8:30 -10:30 AM")
+    sh.cell(row=6, column=7, value="AFTERNOON- 2:00- 4:00 PM")
+    for i, h in enumerate(HEAD + HEAD):
+        sh.cell(row=7, column=3 + i, value=h)
+    data = [
+        ("Bsc (Comp) Y2 S1", ("Bcs 207 Web Development", "Odhiambo / Pili", "QB1L5/6 (40)"), None),
+        ("B. Com Y3 S1", None, ("Entrepreneurship Skills", "Rotich / Sila", "QB2L1/2/3 (120)")),
+        ("Bsc (Nutrition) Y2 S1", ("HFX 244 Primary Healthcare", "Tumaini / Usawa", "QDB 102 (10"), None),
+        ("Bsc (Agric) Y3 S1", None, ("AEX 301 (341) Agric Extension", "Vuguza / Wairimu", "S TENT (B90)")),
+        ("Bach of Arts (E)Y4 S1", ("AKX 401 Second Language Learning", "Xiao / Yego", "QBF6 (180)"), None),
+        ("Bach of Arts(E) Y4 S1", None, ("AEX 400 Literary Theory", "Zuri / Abdi", "QBF6 (B200)")),
+        ("Bach of Arts (E)Y4 S1", ("AKX 401 Second Language Learning", "Xiao / Yego", "QBF6 (180)"), None),
+    ]
+    r = 8
+    for course, am, pm in data:
+        sh.cell(row=r, column=3, value=course)
+        sh.cell(row=r, column=7, value=course)
+        for col, ex in ((4, am), (8, pm)):
+            if ex:
+                for k, v in enumerate(ex):
+                    sh.cell(row=r, column=col + k, value=v)
+        r += 1
+    wb.save(path)
+
+
 write_day_blocks_pdf(os.path.join(OUT, "messy-day-blocks.pdf"))
+write_quirks_xlsx(os.path.join(OUT, "messy-quirks.xlsx"))
 write_days_down_xlsx(os.path.join(OUT, "messy-days-down.xlsx"))
 write_messy_list_xlsx(os.path.join(OUT, "messy-list.xlsx"))
 write_list_pdf(os.path.join(OUT, "messy-list-2pages.pdf"))

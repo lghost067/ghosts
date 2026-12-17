@@ -10,7 +10,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { DOMParser } from "linkedom";
 import { extractDocxHtml, extractPdfDocument, type Extracted } from "../lib/extract";
 import type { OpCodes } from "../lib/table";
-import { extractedToGrids, guessCourse, matchUnit, parseExamTimetable, splitSubject, type ParsedExam } from "../lib/exams";
+import { extractedToGrids, guessCourse, matchUnit, parseExamTimetable, splitSubject, splitSubjects, type ParsedExam } from "../lib/exams";
 import { readSpreadsheet, type SheetGrid } from "../lib/sheet";
 import type { Unit } from "../lib/types";
 
@@ -155,6 +155,22 @@ await list("messy-days-down.docx", [
   "2027-01-18 14:00-17:00 MKT 101 | Principles of Marketing | LT 2 | session",
   "2027-01-19 14:00-17:00 ACC 102 | Cost Accounting | Hall A | session",
 ]);
+
+// 6. Quirks from a real whole-school sheet, with made-up data.
+await list(
+  "messy-quirks.xlsx",
+  [
+    "2027-01-18 08:30-10:30 BCS 207 | Web Development | QB1L5/6 | session | Bsc (Comp) Y2 S1",
+    "2027-01-18 08:30-10:30 HFX 244 | Primary Healthcare | QDB 102 | session | Bsc (Nutrition) Y2 S1",
+    "2027-01-18 08:30-10:30 AKX 401 | Second Language Learning | QBF6 | session | Bach of Arts (E)Y4 S1",
+    "2027-01-18 14:00-16:00  | Entrepreneurship Skills | QB2L1/2/3 | session | B. Com Y3 S1",
+    "2027-01-18 14:00-16:00 AEX 301 | Agric Extension | S TENT | session | Bsc (Agric) Y3 S1",
+    "2027-01-18 14:00-16:00 AEX 400 | Literary Theory | QBF6 | session | Bach of Arts (E)Y4 S1",
+  ],
+  true
+);
+const room101 = splitSubjects("BIT 1101 Intro to Computing (Room 101)", true);
+ok(room101.length === 1 && room101[0].venue === "Room 101", `"(Room 101)" is a room, not a second exam: ${JSON.stringify(room101)}`);
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll exam timetable checks passed.");
 process.exit(failures ? 1 : 0);
