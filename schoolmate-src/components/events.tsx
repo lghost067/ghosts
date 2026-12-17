@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenCheck, ClipboardList, FileText, House, MapPin } from "lucide-react";
+import { BookOpenCheck, ClipboardList, FileText, Hourglass, House, MapPin, StickyNote } from "lucide-react";
 import { differenceInMinutes, format, parseISO } from "date-fns";
 import { toggleEventDone } from "@/lib/actions";
 import type { AppData, EventType, SchoolEvent } from "@/lib/types";
@@ -104,6 +104,13 @@ export function EventRow({ ev, data, now, showDate = true }: { ev: SchoolEvent; 
             </span>
           )}
           <TypeBadge ev={ev} />
+          {/* "To do" is the default and "done" already shows (tick, strike-through, "Submitted"). */}
+          {ev.status === "in_progress" && (
+            <Badge className="bg-accent/12 text-accent">
+              <Hourglass size={11} />
+              In progress
+            </Badge>
+          )}
           {showDate && (
             <span className="tabular-nums">
               {isDeadline(ev) ? "Due " : ""}
@@ -119,6 +126,12 @@ export function EventRow({ ev, data, now, showDate = true }: { ev: SchoolEvent; 
             </span>
           )}
         </div>
+        {ev.notes.trim() && (
+          <p className={cn("mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed", done ? "text-faint" : "text-muted")}>
+            <StickyNote size={12} className="mt-[3px] shrink-0" aria-label="Note" />
+            <span className="line-clamp-2 break-words whitespace-pre-line">{ev.notes.trim()}</span>
+          </p>
+        )}
       </div>
       <CountdownBadge ev={ev} now={now} />
     </div>
