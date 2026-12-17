@@ -50,9 +50,11 @@ export function ExamImport({ open, onClose }: { open: boolean; onClose: () => vo
     onClose();
   };
 
+  // Your course's exams, plus exams listed for no course at all (a common unit split into groups) if they're
+  // one of your units.
   const rowsFor = (t: ExamTimetable, c: string): Row[] =>
     t.exams
-      .filter((e) => !t.courses.length || e.course === c)
+      .filter((e) => !t.courses.length || e.course === c || (!e.course && matchUnit(e, data.units)))
       .map((exam) => {
         const u = matchUnit(exam, data.units);
         return { exam, on: !!u, unitId: u?.id ?? null };
@@ -82,6 +84,8 @@ export function ExamImport({ open, onClose }: { open: boolean; onClose: () => vo
   };
 
   const guessed = useMemo(() => (table ? guessCourse(table, data.units) : null), [table, data.units]);
+  // Some timetables name classes by code ("AB5", "EB1B") instead of courses ("Bsc (Comp) Y1 S1").
+  const classCodes = !!table?.courses.length && table.courses.every((c) => /^[A-Z0-9]{1,8}$/.test(c));
   const existing = (unitId: string | null) =>
     unitId ? data.events.find((e) => e.type === "exam" && e.unitId === unitId && e.date >= (data.semester?.startDate ?? "")) : undefined;
   const picked = rows.filter((r) => r.on);
@@ -192,6 +196,7 @@ export function ExamImport({ open, onClose }: { open: boolean; onClose: () => vo
             <UploadCloud size={26} className="text-muted" />
             <span className="text-sm font-medium">{fileName ? `Reading ${fileName}…` : "Drop your exam timetable here, or tap to choose"}</span>
             <span className="text-xs text-faint">Excel (.xls, .xlsx) works best. PDF and Word tables work too.</span>
+            <span className="text-xs text-faint">On a phone, pick the file from Files (sharing a PDF into a chat can turn it into text).</span>
           </button>
           <input
             ref={inputRef}
@@ -232,7 +237,7 @@ export function ExamImport({ open, onClose }: { open: boolean; onClose: () => vo
           {table.courses.length > 0 && (
             <label className="block">
               <span className="mb-1.5 flex items-baseline justify-between text-[13px] font-medium text-muted">
-                Which course are you?
+                {classCodes ? "What’s your class code?" : "Which course are you?"}
                 {guessed && course === guessed && <span className="text-xs font-normal text-ok">guessed from your units</span>}
               </span>
               <Select
@@ -265,7 +270,10 @@ export function ExamImport({ open, onClose }: { open: boolean; onClose: () => vo
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="text-sm font-medium">
                         <span className="mr-1.5 font-mono text-[12px] text-muted">{r.exam.codes.join(" / ")}</span>
-                        {r.exam.name}
+                        {r.exam.name || (
+                          // Code-only timetables: borrow the name from your units so the row still reads well.
+                          <span className="text-muted">{data.units.find((u) => u.id === r.unitId)?.name ?? ""}</span>
+                        )}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                         <span className="tabular-nums">

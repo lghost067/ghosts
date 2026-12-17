@@ -27,6 +27,8 @@ export interface ParsedExam {
   room: string;
   /** Why the time differs from the session's (shown in review): "bold" or "note". */
   timeFrom: "session" | "bold" | "note" | "column";
+  /** Section ("EDCI 203-A-AB5" → "A"). Merged into the room text ("A: ART 001 · B: ART 101"). */
+  section?: string;
 }
 
 export interface ExamTimetable {
@@ -123,9 +125,9 @@ function timeOf(text: string, ctx: Context): Span | null {
   return m ? (ctx.sessions.get(sessionKey(m[1])) ?? null) : null;
 }
 
-const CODE = /\b([A-Z]{2,5})\s?-?(\d{3,4}[A-Z]?)\b/g;
+const CODE = /\b([A-Z]{2,5})\s?-?(\d{3,5}[A-Z]?)\b/g;
 /** A code typed in lowercase ("Sco 207 Web Development") only counts at the very start, or "Room 101" would be one. */
-const LEADING_CODE = /^([A-Za-z]{2,5})\s?-?(\d{3,4}[A-Za-z]?)\b/;
+const LEADING_CODE = /^([A-Za-z]{2,5})\s?-?(\d{3,5}[A-Za-z]?)\b/;
 const hasCode = (s: string) => new RegExp(CODE.source).test(s) || LEADING_CODE.test(s.trim());
 
 /** "SMA110/SMA102/SST102 Discrete Maths" → codes + name. (One subject; see splitSubjects for cells with several.) */
@@ -139,6 +141,34 @@ export interface SubjectPart {
   name: string;
   venue: string;
   course: string;
+  section: string;
+}
+
+/** Subject-combination tags inside class codes ("PHYS 161-BIO-B-AB5"): not classes. */
+const COMBO_TAGS = new Set(["BIO", "COMP", "GEO", "GEOG", "HSC", "CHEM", "CHE", "ICHE", "PHYS", "PHY", "EPHY", "AGRI", "MATH", "MAT", "IND", "BENG", "ASTA", "SINGLE", "ODD", "EVEN"]);
+
+/**
+ * Some timetables put no names next to codes, only who sits the paper: "EDCI 203-A-AB5 (80)" is unit
+ * EDCI 203, section A, class AB5, 80 students; "RELI 381-AB1/CB1/CB15" is three classes. Returns null for
+ * ordinary names ("SCS 111 Discrete Structures"): only text starting with "-" (or "SECTION-" / "CLASS-")
+ * counts, and only uppercase codes.
+ */
+function classSuffix(seg: string): { classes: string[]; section: string } | null {
+  const bare = seg.replace(/\([^()]*\)/g, " ");
+  if (!/^\s*[-–—]/.test(bare) && !/^\s*[A-Z]{1,5}\d{0,3}[A-Z]?(?:\/[A-Z0-9]+)*\s*[-–—]/.test(bare)) return null;
+  const head = bare.split(/,/)[0];
+  if (/[a-z]{2}/.test(head)) return null;
+  const classes: string[] = [];
+  const sections: string[] = [];
+  for (const token of head.split(/[\s\-–—]+/).filter(Boolean)) {
+    for (const part of token.split(/[/&]/).filter(Boolean)) {
+      if (/^[A-Z]$/.test(part)) sections.push(part);
+      else if (COMBO_TAGS.has(part) || /^\d+$/.test(part)) continue;
+      else if (/^[A-Z]{1,6}\d{0,3}[A-Z]?$/.test(part)) classes.push(part);
+      else return null; // a word that isn't code-like: this is a name, not a class list
+    }
+  }
+  return { classes: [...new Set(classes)], section: sections.join("/") };
 }
 
 /**
@@ -149,11 +179,13 @@ export interface SubjectPart {
  */
 export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
   // One exam per line, but a line without a code continues the previous one (a long name wrapping in a PDF).
+  // Also: a code split over two lines ("BCOM" / "221/BCOM 220-A") joins back up.
   const items: string[] = [];
   for (const line of text.split(/\n|;\s+/)) {
     const l = clean(line);
     if (!l) continue;
-    if (items.length && !hasCode(l)) items[items.length - 1] += ` ${l}`;
+    const prev = items[items.length - 1];
+    if (prev !== undefined && (!hasCode(l) || (/\b[A-Z]{2,5}$/.test(prev) && /^\d{3,5}\b/.test(l)))) items[items.length - 1] += ` ${l}`;
     else items.push(l);
   }
   const out: SubjectPart[] = [];
@@ -173,6 +205,15 @@ export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
     let course = /^(.{1,30}?):\s*$/.exec(item.slice(0, groups[0]?.start ?? 0))?.[1] ?? "";
     groups.forEach((g, i) => {
       let seg = item.slice(g.end, groups[i + 1]?.start ?? item.length);
+      const suffix = classSuffix(seg);
+      if (suffix) {
+        // "UNIT-SECTION-CLASS (count)": one part per class (no name; the code is the name).
+        const codes = [...new Set(g.codes)];
+        const classes = suffix.classes.length ? suffix.classes : [clean(course)];
+        for (const c of classes) out.push({ codes, name: "", venue: "", course: c, section: suffix.section });
+        course = "";
+        return;
+      }
       let nextCourse = "";
       const label = /\s*\b([A-Za-z][\w .()-]{0,24}?):\s*$/.exec(seg);
       if (label && i < groups.length - 1) {
@@ -193,7 +234,7 @@ export function splitSubjects(text: string, withVenue = false): SubjectPart[] {
       }
       // Drop "(11-1)" time notes and number-only brackets like "(341)" (an old code) from names.
       const name = clean(seg.replace(/\([^()]*\d[^()]*-[^()]*\)|\(\s*\d+\s*\)/g, " "));
-      out.push({ codes: [...new Set(g.codes)], name, venue, course: clean(course) });
+      out.push({ codes: [...new Set(g.codes)], name, venue, course: clean(course), section: "" });
       course = nextCourse;
     });
   }
@@ -287,7 +328,7 @@ function parseDayBlocks(grid: SheetGrid, ctx: Context): ParsedExam[] {
       let parts = splitSubjects(subject, b.room === undefined);
       // A real exam with no unit code ("Entrepreneurship Dev Skill"): only in a proper course row, never a note.
       if (!parts.length && (course || b.lastCourse) && /[a-z]{3}/i.test(subject) && !boldRule(subject) && !roleOf(subject))
-        parts = [{ codes: [], name: clean(subject.replace(/\([^()]*\)/g, " ")), venue: "", course: "" }];
+        parts = [{ codes: [], name: clean(subject.replace(/\([^()]*\)/g, " ")), venue: "", course: "", section: "" }];
       for (const part of parts) {
         out.push({
           date,
@@ -298,6 +339,7 @@ function parseDayBlocks(grid: SheetGrid, ctx: Context): ParsedExam[] {
           name: part.name,
           room: b.room !== undefined ? cleanRoom(roomText) : part.venue,
           timeFrom: note ? "note" : time ? "bold" : "session",
+          section: part.section,
         });
       }
     }
@@ -307,11 +349,16 @@ function parseDayBlocks(grid: SheetGrid, ctx: Context): ParsedExam[] {
 
 /* ---------------- layout 2: days down the side, sessions across the top */
 
+/*
+ * Also "rooms down the side": a day heading ("MONDAY 11/01/2027"), then ROOM | sessions, one row per room.
+ * The first column is then a room, not a date; the header can repeat after a page break mid-day.
+ */
 function parseSessionGrid(grid: SheetGrid, ctx: Context): ParsedExam[] {
   const out: ParsedExam[] = [];
   let cols: { col: number; span: Span }[] | null = null;
   let dateCol = 0;
-  let date: string | null = null;
+  let date: string | null = null; // from the first column (days down the side)
+  let heading: string | null = null; // from a day heading above the header (rooms down the side)
   for (const row of grid.rows) {
     const filled = row.map((c, i) => ({ i, t: cellText(c) })).filter((x) => x.t);
     if (!filled.length) continue;
@@ -321,16 +368,36 @@ function parseSessionGrid(grid: SheetGrid, ctx: Context): ParsedExam[] {
     if (sessions.length >= 2 && !hasSubject) {
       cols = sessions;
       dateCol = filled.find((x) => !sessions.some((s) => s.col === x.i))?.i ?? 0;
+      date = null; // a repeated header keeps the day heading
+      continue;
+    }
+    // Day heading: just a date ("MONDAY 11/01/2027").
+    const headingDate = !hasSubject && filled.length <= 2 ? parseDateText(filled.map((x) => x.t).join(" "), ctx.year) : null;
+    if (headingDate) {
+      heading = headingDate;
       date = null;
       continue;
     }
     if (!cols) continue;
-    const d = parseDateText(cellText(row[dateCol]), ctx.year);
+    const label = cellText(row[dateCol]);
+    const d = parseDateText(label, ctx.year);
     if (d) date = d; // a merged date cell carries down
-    if (!date) continue;
+    const day = date ?? heading;
+    if (!day) continue;
+    const room = !d && heading ? cleanRoom(label) : ""; // rooms down the side
     for (const s of cols) {
       for (const part of splitSubjects(rawText(row[s.col]), true)) {
-        out.push({ date, start: s.span.start, end: s.span.end, course: part.course, codes: part.codes, name: part.name, room: part.venue, timeFrom: "session" });
+        out.push({
+          date: day,
+          start: s.span.start,
+          end: s.span.end,
+          course: part.course,
+          codes: part.codes,
+          name: part.name,
+          room: part.venue || room,
+          timeFrom: "session",
+          section: part.section,
+        });
       }
     }
   }
@@ -370,7 +437,17 @@ function parseList(grid: SheetGrid, ctx: Context): ParsedExam[] {
     const course = cols.course !== undefined ? cellText(row[cols.course]) : "";
     const room = cols.room !== undefined ? cleanRoom(cellText(row[cols.room])) : "";
     for (const part of splitSubjects(subject, cols.room === undefined)) {
-      out.push({ date, start: time?.start ?? "", end: time?.end ?? "", course: part.course || course, codes: part.codes, name: part.name, room: room || part.venue, timeFrom: "column" });
+      out.push({
+        date,
+        start: time?.start ?? "",
+        end: time?.end ?? "",
+        course: part.course || course,
+        codes: part.codes,
+        name: part.name,
+        room: room || part.venue,
+        timeFrom: "column",
+        section: part.section,
+      });
     }
   }
   return out;
@@ -378,7 +455,14 @@ function parseList(grid: SheetGrid, ctx: Context): ParsedExam[] {
 
 /* ---------------- entry point */
 
-export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFullYear()): ExamTimetable {
+/** "8:30 AM→10:30AM" → "8:30 AM - 10:30AM", so the time reader understands it. */
+function withDashes(grids: SheetGrid[]): SheetGrid[] {
+  const fix = (t: string) => t.replace(/\s*(?:→|⟶|->|–>|=>)\s*/g, " - ");
+  return grids.map((g) => ({ ...g, rows: g.rows.map((r) => r.map((c) => (c ? { ...c, text: fix(c.text) } : c))) }));
+}
+
+export function parseExamTimetable(input: SheetGrid[], year = new Date().getFullYear()): ExamTimetable {
+  const grids = withDashes(input);
   // File-wide notes first: they're often outside the table (above it, or in the PDF's loose text).
   const ctx: Context = { year, bold: null, sessions: new Map() };
   for (const g of grids)
@@ -402,13 +486,29 @@ export function parseExamTimetable(grids: SheetGrid[], year = new Date().getFull
     if (!spelling.has(key)) spelling.set(key, e.course);
     e.course = spelling.get(key)!;
   }
-  // The same exam can be listed twice (e.g. a combined class): keep one.
-  const seen = new Set<string>();
-  const unique = exams.filter((e) => {
-    const k = [e.course, e.date, e.start, e.codes.join("+") || e.name.toLowerCase(), e.room].join("|");
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
+  // One exam for one course can be listed several times: twice by mistake, or split over rooms and
+  // sections. Keep one, with all its rooms ("A: ART 001, ART 002 · B: ART 101").
+  const merged = new Map<string, { exam: ParsedExam; rooms: { section: string; room: string }[] }>();
+  for (const e of exams) {
+    const k = [e.course, e.date, e.start, e.end, e.codes.join("+") || e.name.toLowerCase()].join("|");
+    const m = merged.get(k);
+    if (m) m.rooms.push({ section: e.section ?? "", room: e.room });
+    else merged.set(k, { exam: e, rooms: [{ section: e.section ?? "", room: e.room }] });
+  }
+  const unique = [...merged.values()].map(({ exam, rooms }) => {
+    const bySection = new Map<string, string[]>();
+    for (const r of rooms) {
+      const list = bySection.get(r.section) ?? [];
+      if (r.room && !list.includes(r.room)) list.push(r.room);
+      bySection.set(r.section, list);
+    }
+    const room = [...bySection.entries()]
+      .filter(([, list]) => list.length)
+      .map(([section, list]) => (section ? `${section}: ${list.join(", ")}` : list.join(", ")))
+      .join(" · ");
+    const out: ParsedExam = { ...exam, room };
+    delete out.section;
+    return out;
   });
   unique.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const courses = [...new Set(unique.map((e) => e.course).filter(Boolean))];

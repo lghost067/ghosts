@@ -172,6 +172,36 @@ await list(
 const room101 = splitSubjects("BIT 1101 Intro to Computing (Room 101)", true);
 ok(room101.length === 1 && room101[0].venue === "Room 101", `"(Room 101)" is a room, not a second exam: ${JSON.stringify(room101)}`);
 
+// 7. Rooms down the side, sessions across ("8:30 AM→10:30AM"), class codes instead of course names.
+await list(
+  "messy-rooms-down.pdf",
+  [
+    "2027-01-11 08:30-10:30 COSC 103 |  | A: LH 001 · B: LH 002 | session | EB1B",
+    "2027-01-11 08:30-10:30 MATH 110 |  | LH 001 | session | CB4A",
+    "2027-01-11 08:30-10:30 ENGL 101 |  | SCI 101 | session | AB1",
+    "2027-01-11 08:30-10:30 ENGL 101 |  | SCI 101 | session | CB1",
+    "2027-01-11 08:30-10:30 ENGL 101 |  | SCI 101 | session | EB1B",
+    "2027-01-11 08:30-10:30 PHIL 104 |  | C: HALL A | session | BPLM",
+    "2027-01-11 08:30-10:30 PHIL 104 |  | D: HALL A | session | EB1B",
+    "2027-01-11 11:30-13:30 STAT 201 |  | LH 001, LH 002 | session | EB1B",
+    "2027-01-11 14:30-16:30 EDUC 203 |  | A: LH 001 · B: LH 002 | session | AB5",
+    "2027-01-11 14:30-16:30 COMS 101 |  | SCI 101 | session | F4",
+    "2027-01-11 14:30-16:30 COMS 101 |  | N: SCI 101 | session | ",
+    "2027-01-12 08:30-10:30 CDEV 00100 |  | LH 001 | session | CC5",
+    "2027-01-12 11:30-13:30 COSC 210 |  | LH 001, LH 002 | session | EB1B",
+    "2027-01-12 11:30-13:30 BCOM 221/BCOM 220 |  | A: LH 002 | session | BPLM",
+    "2027-01-12 14:30-16:30 PHYS 161 |  | B: LH 002 | session | EB1B",
+  ],
+  true
+);
+{
+  const t = parseExamTimetable(await grids("messy-rooms-down.pdf"), 2027);
+  const mine = [unit("a", "COSC 103", "Intro to Programming"), unit("b", "STAT 201", "Statistics"), unit("c", "COSC 210", "Databases")];
+  ok(guessCourse(t, mine) === "EB1B", `class code guessed from your units: ${guessCourse(t, mine)}`);
+}
+const upper = splitSubjects("SCS 111 - DISCRETE STRUCTURES");
+ok(upper.length === 1 && upper[0].name === "DISCRETE STRUCTURES" && !upper[0].course, `an all-caps name isn't read as class codes: ${JSON.stringify(upper)}`);
+
 console.log("\n---------------- name matching (when the codes differ)");
 {
   const mine = [

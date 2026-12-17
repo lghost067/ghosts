@@ -331,7 +331,47 @@ def write_quirks_xlsx(path):
     wb.save(path)
 
 
+def write_rooms_down_pdf(path):
+    """7. Rooms down the side, sessions across ("8:30 AM→10:30AM", with real arrows), one block per day,
+    the ROOM header repeated after a page break in the middle of a day. Each cell lists exams as
+    "UNIT 123-SECTION-CLASS (count)": no unit names, students know their class code (EB1B, AB5...).
+    Also: one exam split over several rooms and sections, class lists ("AB1/CB1/EB1B"), a 5-digit code,
+    a cross-listed unit, a subject-combination tag ("-BIO-"), and a group label ("F4(H)")."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
+
+    pdfmetrics.registerFont(TTFont("DejaVu", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+    ss = getSampleStyleSheet()
+    head = ["ROOM", "8:30 AM→10:30AM", "11:30 AM→1:30PM", "2:30 PM→4:30PM"]
+
+    from reportlab.lib.styles import ParagraphStyle
+    cell_style = ParagraphStyle("cell", fontName="DejaVu", fontSize=7.5, leading=9)
+
+    def table(rows):
+        # Paragraphs wrap inside their cell, like a real exported timetable.
+        wrapped = [[Paragraph(c.replace("\n", "<br/>"), cell_style) if c else "" for c in r] for r in rows]
+        spans = [((0, i), (3, i)) for i, r in enumerate(rows) if r[0].endswith("/2027")]
+        return pdf_table(wrapped, spans=spans, widths=[70, 150, 150, 150])
+
+    day1a = [["MONDAY 11/01/2027", "", "", ""], head,
+             ["LH 001\n(80)", "COSC 103-A-EB1B (60), MATH 110-CB4A (20)", "STAT 201-EB1B (80)", "EDUC 203-A-AB5 (80)"],
+             ["LH 002\n(80)", "COSC 103-B-EB1B (80)", "STAT 201-EB1B (40)", "EDUC 203-B-AB5 (70)"]]
+    day1b = [head,
+             ["SCI 101\n(120)", "ENGL 101-AB1/CB1/EB1B\n(95)", "", "COMS 101-F4(H)(120), COMS 101-N(60)"],
+             ["HALL A", "PHIL 104-C-BPLM (300), PHIL 104-D-\nEB1B (120)", "", ""]]
+    day2 = [["TUESDAY 12/01/2027", "", "", ""], head,
+            ["LH 001\n(80)", "CDEV 00100-CC5 (3)", "COSC 210-EB1B (80)", ""],
+            ["LH 002\n(80)", "", "COSC 210-EB1B (40), BCOM 221/BCOM 220-A-BPLM (43)", "PHYS 161-BIO-B-EB1B (50)"]]
+    story = [Paragraph("Kilimani Hills University - January 2027 Examinations Timetable (made-up)", ss["Title"]),
+             table(day1a), PageBreak(), table(day1b), PageBreak(), table(day2)]
+    SimpleDocTemplate(path, pagesize=A4).build(story)
+
+
 write_day_blocks_pdf(os.path.join(OUT, "messy-day-blocks.pdf"))
+write_rooms_down_pdf(os.path.join(OUT, "messy-rooms-down.pdf"))
 write_quirks_xlsx(os.path.join(OUT, "messy-quirks.xlsx"))
 write_days_down_xlsx(os.path.join(OUT, "messy-days-down.xlsx"))
 write_messy_list_xlsx(os.path.join(OUT, "messy-list.xlsx"))

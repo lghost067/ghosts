@@ -1,4 +1,4 @@
 :HL["/ghosts/schoolmate/_next/static/chunks/1pumjgq0hav8x.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"jqzcHK1M3Cv_2nPKMegcp","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"t6q_fIU_VgtivjR3qHm8O","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
