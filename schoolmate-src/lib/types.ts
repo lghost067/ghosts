@@ -237,6 +237,8 @@ export interface GradeTerm {
   name: string;
   /** Links the term to the semester set up in the app (its start date). Missing for typed-in past terms. */
   semesterStart?: string;
+  /** The target that semester (a mean mark or GPA), for "did you hit it". null/missing = none. */
+  goal?: number | null;
   results: Result[];
 }
 

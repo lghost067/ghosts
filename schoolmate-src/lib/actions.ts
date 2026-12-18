@@ -1,7 +1,7 @@
 "use client";
 
 import { absenceKey, type Occurrence } from "./schedule";
-import type { Absence, Break, ClassException, ExtraClass, Grades, GradingSystem, Profile, Result, SchoolEvent, Slot, Target, Unit } from "./types";
+import type { Absence, Break, ClassException, ExtraClass, GradeTerm, Grades, Semester, GradingSystem, Profile, Result, SchoolEvent, Slot, Target, Unit } from "./types";
 import { currentTerm, EMPTY_GRADES, matchPreset, sortBands, sortClasses } from "./grades";
 import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
@@ -200,6 +200,11 @@ export function setGradingSystem(system: GradingSystem | null) {
   setGrades(() => ({ system: system ? matchPreset({ ...system, bands: sortBands(system.bands), classes: sortClasses(system.classes) }) : null }));
 }
 
+/** This semester's term, made when it first needs to exist. It starts with the semester target as its goal. */
+function newCurrentTerm(id: string, semester: Semester, target: Target | null | undefined): GradeTerm {
+  return { id, name: semester.name || "This semester", semesterStart: semester.startDate, goal: target?.scope === "semester" ? target.value : null, results: [] };
+}
+
 /**
  * Save one unit's result. `termId` "current" means this semester: its term is made on the first mark
  * (named after the semester, linked by its start date).
@@ -217,7 +222,7 @@ export function saveResult(termId: string, result: Result) {
         if (t.semesterStart !== d.semester.startDate) terms = terms.map((x) => (x.id === t.id ? { ...x, semesterStart: d.semester!.startDate } : x));
       } else {
         id = uid();
-        terms = [...terms, { id, name: d.semester.name || "This semester", semesterStart: d.semester.startDate, results: [] }];
+        terms = [...terms, newCurrentTerm(id, d.semester, d.grades.target)];
       }
     }
     return {
@@ -238,22 +243,32 @@ export function removeResult(termId: string, resultId: string) {
 }
 
 /** A past semester typed in by hand. Returns its id. */
-export function addTerm(name: string): string {
+export function addTerm(name: string, goal: number | null = null): string {
   const id = uid();
-  setGrades((g) => ({ terms: [...g.terms, { id, name, results: [] }] }));
+  setGrades((g) => ({ terms: [...g.terms, { id, name, goal, results: [] }] }));
   return id;
 }
 
-export function renameTerm(id: string, name: string) {
-  setGrades((g) => ({ terms: g.terms.map((t) => (t.id === id ? { ...t, name } : t)) }));
+export function renameTerm(id: string, name: string, goal?: number | null) {
+  setGrades((g) => ({ terms: g.terms.map((t) => (t.id === id ? { ...t, name, ...(goal !== undefined ? { goal } : {}) } : t)) }));
 }
 
 export function removeTerm(id: string) {
   setGrades((g) => ({ terms: g.terms.filter((t) => t.id !== id) }));
 }
 
+/** Set (or remove) the target. A semester target is also kept on this semester, so the graph can say if you hit it. */
 export function setTarget(target: Target | null) {
-  setGrades(() => ({ target }));
+  update((d) => {
+    let terms = d.grades.terms;
+    if (d.semester && (!target || target.scope === "semester")) {
+      const t = currentTerm(d.grades, d.semester, d.units);
+      const goal = target ? target.value : null;
+      if (t) terms = terms.map((x) => (x.id === t.id ? { ...x, goal } : x));
+      else if (target) terms = [...terms, newCurrentTerm(uid(), d.semester, target)];
+    }
+    return { grades: { ...d.grades, target, terms } };
+  });
 }
 
 export function removeAllGrades() {

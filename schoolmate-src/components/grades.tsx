@@ -23,6 +23,7 @@ import {
   formatScore,
   gradeOf,
   nextClass,
+  orderedTerms,
   PRESET_INFO,
   PRESETS,
   scaleLabel,
@@ -32,6 +33,7 @@ import type { ClassBand, Coursework, GradeBand, GradeTerm, GradingPreset, Gradin
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
 import { needText, TargetCard, targetPlanFor } from "./targets";
+import { ProgressCard } from "./ProgressChart";
 import { Badge, Button, Card, Checkbox, Field, Input, Label, Modal, SectionTitle, Segmented, Select } from "./ui";
 
 /** 67 → "67", 67.25 → "67.3" */
@@ -50,11 +52,12 @@ export function GradesPage() {
   const plan = targetPlanFor(data);
   // What each unit left needs for the target, keyed like the plan (result id, or "unit:<id>").
   const needs = new Map((plan?.state === "plan" ? plan.units : []).map((u) => [u.key, needText(u, s)]));
-  const past = data.grades.terms.filter((t) => t.id !== term?.id);
+  const past = orderedTerms(data.grades).filter((t) => t.id !== term?.id);
   return (
     <div className="space-y-5">
       <Summary s={s} />
       <TargetCard s={s} plan={plan} />
+      <ProgressCard s={s} />
       {data.semester && <CurrentTermCard s={s} term={term} units={data.units} name={data.semester.name} replaced={replaced} needs={needs} />}
       <PastTerms s={s} terms={past} replaced={replaced} />
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -285,7 +288,7 @@ function PastTerms({ s, terms, replaced }: { s: GradingSystem; terms: GradeTerm[
       <Button variant="outline" onClick={() => setAdding(true)}>
         <Plus size={15} /> Add a past semester
       </Button>
-      {adding && <TermNameModal title="Add a past semester" onSave={(n) => addTerm(n)} onClose={() => setAdding(false)} />}
+      {adding && <TermNameModal s={s} title="Add a past semester" onSave={(n, goal) => addTerm(n, goal)} onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -330,9 +333,11 @@ function PastTermCard({ s, term, replaced }: { s: GradingSystem; term: GradeTerm
       )}
       {renaming && (
         <TermNameModal
+          s={s}
           title="Edit semester"
           initial={term.name}
-          onSave={(n) => renameTerm(term.id, n)}
+          initialGoal={term.goal ?? null}
+          onSave={(n, goal) => renameTerm(term.id, n, goal)}
           onDelete={() => {
             if (confirm(`Delete ${term.name || "this semester"} and its ${plural(term.results.length, "result")}?`)) {
               removeTerm(term.id);
@@ -811,21 +816,34 @@ function ResultModal({
 }
 
 function TermNameModal({
+  s,
   title,
   initial = "",
+  initialGoal = null,
   onSave,
   onDelete,
   onClose,
 }: {
+  s: GradingSystem;
   title: string;
   initial?: string;
-  onSave: (name: string) => void;
+  initialGoal?: number | null;
+  onSave: (name: string, goal: number | null) => void;
   onDelete?: () => boolean;
   onClose: () => void;
 }) {
   const [name, setName] = useState(initial);
+  // The target that semester, for the progress graph: a class, a number of your own, or none.
+  const classOfGoal = initialGoal === null ? "" : s.classes.find((c) => Math.abs(c.min - initialGoal) < 1e-9)?.label;
+  const [pick, setPick] = useState(initialGoal === null ? "" : (classOfGoal ?? "custom"));
+  const [custom, setCustom] = useState(initialGoal !== null && !classOfGoal ? String(initialGoal) : "");
+  const top = s.basis === "mark" ? 100 : s.scaleMax;
+  const customVal = parse(custom);
+  const goal = pick === "" ? null : pick === "custom" ? customVal : (s.classes.find((c) => c.label === pick)?.min ?? null);
+  const ok = pick !== "custom" || (customVal !== null && Number.isFinite(customVal) && customVal > 0 && customVal <= top);
   const save = () => {
-    onSave(name.trim() || "Semester");
+    if (!ok) return;
+    onSave(name.trim() || "Semester", goal);
     onClose();
   };
   return (
@@ -843,13 +861,14 @@ function TermNameModal({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" disabled={!ok} onClick={save}>
             Save
           </Button>
         </>
       }
     >
       <form
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -858,6 +877,22 @@ function TermNameModal({
         <Field label="Name">
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Year 1 Semester 1" maxLength={60} />
         </Field>
+        <Field label="Your target that semester" hint="optional, for the progress graph">
+          <Select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">None</option>
+            {s.classes.map((c) => (
+              <option key={c.label} value={c.label}>
+                {c.label} ({s.basis === "mark" ? c.min : formatScore(c.min, s)}+)
+              </option>
+            ))}
+            <option value="custom">{s.basis === "mark" ? "A mean of my choice" : "A GPA of my choice"}</option>
+          </Select>
+        </Field>
+        {pick === "custom" && (
+          <Field label={s.basis === "mark" ? "Mean mark" : `GPA (out of ${top})`} hint={!ok && custom.trim() ? <span className="text-bad">{`above 0, up to ${top}`}</span> : undefined}>
+            <Input inputMode="decimal" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={s.basis === "mark" ? "e.g. 65" : "e.g. 3.5"} />
+          </Field>
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>

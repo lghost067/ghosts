@@ -182,6 +182,7 @@ export function normalizeGrades(raw: unknown): Grades {
         ...t,
         name: str(t.name),
         semesterStart: t.semesterStart ? str(t.semesterStart) : undefined,
+        goal: num(t.goal),
         results: (Array.isArray(t.results) ? t.results : []).map((x) => normalizeResult(x, system)).filter((x): x is Result => !!x),
       })),
   };
@@ -366,8 +367,18 @@ export function currentRows(term: GradeTerm | null, units: Unit[]): { unit: Unit
   return rows;
 }
 
+/**
+ * Terms oldest first: typed-in past semesters (in the order added), then the semesters set up in the
+ * app, by start date.
+ */
+export function orderedTerms(g: Grades): GradeTerm[] {
+  const typed = g.terms.filter((t) => !t.semesterStart);
+  const tracked = g.terms.filter((t) => t.semesterStart).sort((a, b) => a.semesterStart!.localeCompare(b.semesterStart!));
+  return [...typed, ...tracked];
+}
+
 export function allResults(g: Grades): Result[] {
-  return g.terms.flatMap((t) => t.results);
+  return orderedTerms(g).flatMap((t) => t.results);
 }
 
 const sameUnit = (a: Result, b: Result) => {

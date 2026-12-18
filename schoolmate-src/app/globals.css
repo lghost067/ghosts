@@ -16,6 +16,9 @@
   --ok: #34d399;
   --warn: #fbbf24;
   --bad: #f87171;
+  /* Chart series (validated as a pair, colour-blind safe, on --surface) */
+  --series-1: #8b8bff;
+  --series-2: #e76624;
   color-scheme: dark;
 }
 
@@ -34,6 +37,8 @@
   --ok: #059669;
   --warn: #c27c0e;
   --bad: #dc2626;
+  --series-1: #5b5bd6;
+  --series-2: #f47230;
   color-scheme: light;
 }
 
