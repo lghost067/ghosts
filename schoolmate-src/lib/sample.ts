@@ -2,6 +2,7 @@ import { addDays, addWeeks } from "date-fns";
 import type { AppData, Break, ClassException, DayIndex, ExtraClass, SchoolEvent, Settings, Slot, SlotKind, Unit } from "./types";
 import { toISODate, uid, weekStart } from "./utils";
 import { EMPTY_GRADES } from "./grades";
+import { blockMins, defaultPrefs, draftPlan, EMPTY_STUDY, isStudy, studyBetween } from "./study";
 
 export const DEFAULT_SETTINGS: Settings = { threshold: 80, countMode: "weeks", theme: "dark" };
 
@@ -20,6 +21,7 @@ export function emptyData(settings: Settings = DEFAULT_SETTINGS): AppData {
     settings,
     profile: null,
     grades: EMPTY_GRADES,
+    study: EMPTY_STUDY,
   };
 }
 
@@ -163,7 +165,7 @@ export function sampleData(now = new Date()): AppData {
     ev("exam", "Database Systems Final", db, 52, "09:00", { venue: "Main Exam Hall" }),
   ];
 
-  return {
+  const data: AppData = {
     version: 1,
     isSample: true,
     semester: {
@@ -182,7 +184,21 @@ export function sampleData(now = new Date()): AppData {
     settings: DEFAULT_SETTINGS,
     profile: null,
     grades: EMPTY_GRADES,
+    study: EMPTY_STUDY,
   };
+
+  // A drafted study plan, with a gym slot planned around and a few sessions ticked off this week.
+  const gym = { id: uid(), name: "Gym", emoji: "🏋️", color: "#a1a1aa" };
+  data.study = { ...EMPTY_STUDY, activities: [gym], blocks: [{ id: uid(), day: 1, start: "17:30", end: "19:00", kind: "activity", activityId: gym.id, note: "" }] };
+  const prefs = defaultPrefs(units.length);
+  data.study = { ...data.study, prefs, blocks: draftPlan(data, prefs).blocks };
+  const yesterday = toISODate(addDays(now, -1));
+  // (On a copy: the planner caches by data object, and this one still changes.)
+  data.study.done = studyBetween({ ...data }, toISODate(addDays(now, -6)), yesterday)
+    .filter(isStudy)
+    .filter((o, i) => i % 4 !== 2) // a few missed, like real life
+    .map((o) => ({ key: o.key, date: o.date, unitId: o.unitId, mins: blockMins(o), at: Date.now() }));
+  return data;
 }
 
 export const SAMPLE_TIMETABLE_TEXT = `MONDAY

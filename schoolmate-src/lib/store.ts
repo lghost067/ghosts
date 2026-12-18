@@ -5,6 +5,7 @@ import type { AppData, Break, BreakEffect } from "./types";
 import { DEFAULT_SETTINGS, emptyData, sampleData } from "./sample";
 import { normalizeProfile } from "./profile";
 import { normalizeGrades } from "./grades";
+import { keepOnReset, normalizeStudy } from "./study";
 
 const KEY = "schoolmate:v1";
 
@@ -62,6 +63,7 @@ export function normalize(raw: unknown): AppData {
     settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
     profile: normalizeProfile(r.profile),
     grades: normalizeGrades(r.grades),
+    study: normalizeStudy(r.study),
   };
 }
 
@@ -145,14 +147,16 @@ export function update(fn: (d: AppData) => Partial<AppData>) {
 
 /** The sample semester replaces your semester, not you: settings, profile and grades stay. */
 export function resetToSample() {
-  const { settings, profile, grades } = getSnapshot();
-  setData({ ...sampleData(), settings, profile, grades });
+  const { settings, profile, grades, study } = getSnapshot();
+  const sample = sampleData();
+  // Your study preferences and own activities stay; the sample's plan is made for its timetable.
+  setData({ ...sample, settings, profile, grades, study: { ...sample.study, prefs: study.prefs ?? sample.study.prefs, activities: study.activities } });
 }
 
-/** "Erase everything" clears the semester data. Settings, profile and grades stay (each has its own remove button). */
+/** "Erase everything" clears the semester data. Settings, profile, grades and study preferences + own activities stay (each has its own remove button). */
 export function clearAll() {
-  const { settings, profile, grades } = getSnapshot();
-  setData({ ...emptyData(settings), profile, grades });
+  const { settings, profile, grades, study } = getSnapshot();
+  setData({ ...emptyData(settings), profile, grades, study: keepOnReset(study) });
 }
 
 /** Wipe this device's copy entirely, profile included (used when signing out of a shared device). */

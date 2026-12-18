@@ -19,6 +19,7 @@ import { useNow } from "@/lib/hooks";
 import { firstName } from "@/lib/profile";
 import { pct, semesterProgress } from "@/lib/progress";
 import { ProgressRing } from "@/components/ProgressRing";
+import { StudyToday } from "@/components/study";
 import { clearAll, useData } from "@/lib/store";
 import type { AppData } from "@/lib/types";
 import { cn, fmtRange, minutesOf, plural, tint, toISODate } from "@/lib/utils";
@@ -95,6 +96,7 @@ export default function TodayPage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
           <div className="space-y-5 lg:col-span-3">
             <TodaysClasses data={data} now={now} />
+            <StudyToday data={data} now={now} />
             <UpcomingDeadlines data={data} now={now} />
           </div>
           <div className="space-y-5 lg:col-span-2">

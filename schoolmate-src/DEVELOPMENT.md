@@ -35,13 +35,14 @@ npm run typecheck         # tsc --noEmit
 npm run lint
 npm run test:import       # timetable reader: 14 fixtures must read exactly right
 npm run test:exams        # exam timetable reader: 10 made-up fixtures (.xls/.xlsx/.pdf/.docx), 6 of them messy
+npm run test:study        # study planner engine: draft, Flex, shifting around one-off classes, stats, streak
 npm run test:grades       # grade maths + the 3 mocks in test/fixtures/grades (every expected value must match), targets, progress
 npm run test:import -- some.pdf                       # also print what any file produces
 npx tsx scripts/test-import.mts --save test/fixtures/x.pdf   # record answers for a new fixture (then CHECK them)
 npm run pages             # production build → copies to ../schoolmate (then commit + push to deploy)
 ```
 
-Deploy checklist: typecheck + lint + `test:import`, `test:exams` and `test:grades` green, then `npm run pages`, commit
+Deploy checklist: typecheck + lint + `test:import`, `test:exams`, `test:grades` and `test:study` green, then `npm run pages`, commit
 (source and `../schoolmate`), push the session branch, then (only after the user says **"put it live"**)
 `git push origin HEAD:claude/hopeful-lamport-4obbou`, and wait for the Pages action.
 
@@ -55,7 +56,8 @@ node scripts/e2e/kevin.cjs        # prints PASS/FAIL lines; screenshots go to $O
 ```
 `grades` (basics), `coursework` (tabs, exam out of 70), `targets`, `progress` (graph), `mockgrades` (Brian/Daniel),
 `faith` and `kevin` (the 3rd-year mocks typed in unit by unit), `examimport` + `exams` (exam timetable flow,
-fake clock). Each seeds localStorage itself and skips the daily intro (`schoolmate:intro-day`). When a check fails,
+fake clock), `study` (draft, Flex for a CAT, tick/streak, skip/swap, Gym, drag + resize on a phone, drag to another
+day on desktop, Today card; the semester is built around today). Each seeds localStorage itself and skips the daily intro (`schoolmate:intro-day`). When a check fails,
 look at the screenshot before blaming the app: most failures so far were the test (uppercase CSS text, flex items
 joined without spaces, an element below the fold for `touchscreen.tap`).
 
@@ -82,6 +84,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/grades.ts`, `components/grades.tsx`, `app/grades/` | Grades (issue #6, step 1). One engine, any grading system: a `GradingSystem` is the basis (`mark` = mean mark, `points` = GPA out of `scaleMax`), grade bands (from mark, points), classes on the average, pass mark, the usual coursework split for a new unit (`catOutOf` = CATs worth, `assignmentWeight`/`practicalWeight`, null = N/A; the exam gets the rest) and `capSupp`. `PRESETS`: `mean` (A 70/B 60/C 50/D 40/E, First/Upper/Lower/Pass at 70/60/50/40) and `gpa4` (example cut-offs, no classes: unis differ, people add theirs); any edit makes it `custom` (`matchPreset`). `AppData.grades = { system, terms }`: each `GradeTerm` holds `Result`s with the code and name copied in, so they outlive the semester. This semester's term is linked by `semesterStart` (or by holding results for current units, if the start date was edited) and made on the first mark; old ones show as past semesters. `retake` ("replace": a graded result ticked supp/retake drops earlier attempts of the same code from the overall, not from that semester's own GPA; "both": all attempts count) and `termFlags` (per-semester labels: Dean's List from 3.5, probation below 2.0). A `Result` has a typed `mark`, or `coursework` (`cats`/`assignments`/`practicals`, each null = N/A or `{weight, marks: [{score, outOf}]}`: the average of its marks as fractions × weight; a 0 counts; `score: null` = not out yet (an empty box): 0 for now (`partScore`), full marks at most (`partMax`), and the final mark waits for it) plus `exam`: worth `examOutOf` (100 − the weights), marked out of `examOf` (null = its worth; a paper out of 70 worth 50 is scaled: `examPoints`). Targets give the exam need in the paper's own marks. Old results with a single `cat` number are read as one CAT. `finalMark` (mark, else coursework + exam once every part that counts has a mark), `gradeOf`, `failedResults` (below the pass mark, not replaced), `average` (credit-weighted; no credits = the typical unit's), `classOf`, `nextClass`. Grades survive "Erase everything" and the sample reset, like the profile. Tests: `npm run test:grades` (maths, then `test/fixtures/grades/mock-grades.json`: four made-up students with the expected totals, means, classes, GPAs, Dean's List/probation and both retake policies). |
 | `lib/targets.ts`, `components/targets.tsx` | Targets (issue #6, step 2). `grades.target = { value, scope: "semester" | "overall" }` (a class is its cut-off). `planTarget`: graded results in scope plus the units left (this semester's units without a final mark; overall also any other result still waiting). Each unit left can end between `floor` (coursework + exam already in; 0 for the rest) and `max` (+ every missing part and the exam at full marks; supps capped). The need is shared evenly: the lowest common level (a mark, or grade points through the bands) found by bisection, each unit clamped to its floor/max (`atMax`, `covered`), so units that can't make it are carried by the others. With `grades.degreeCredits` (Target modal, overall) a "Later semesters" pool (`LATER`) of the credits not in the app yet shares the need. Exam needs with coursework not out yet count it as 0 (`assumesZero`, shown with *). `examNeedsByGrade`: the exam each grade needs, in the result editor. States: `plan`, `secured` (0s still make it), `out-of-reach` (best possible shown, next class offered), `made`/`missed` (nothing left). Needs show on the Target card and on each unit row (`needText`: "exam 48/70", "70 total", GPA "B · 60+"). Tests: `scripts/test-targets.mts` (in `npm run test:grades`). |
 | `lib/gradeProgress.ts`, `components/ProgressChart.tsx` | Progress graph (issue #6, item 7). `progressSeries`: one point per semester with marks, oldest first (`orderedTerms`: typed-in past semesters, then the app's semesters by start date), with that semester's mean/GPA, the overall up to it (retakes only replace once they've happened), `partial` for this semester while units are left, and its `goal` (`GradeTerm.goal`: set by a semester target, or per past semester in Edit semester) with `hit`. Hand-drawn SVG at the container's real width (ResizeObserver): 2 series (`--series-1` accent, `--series-2` orange; the pair passes the dataviz validator in both themes, light orange < 3:1 so the legend shows values and there's a table view), class cut-offs as dashed reference lines with name + number (moved to the left end when a point is in the way), solid target ticks, crosshair + tooltip on tap/hover/arrow keys, Graph/Table toggle, "Targets hit: n of m". `progressInsights`: best/lowest unit, grade counts, trend (up/down every semester, else the last change); tooltip shows the change on the semester before and that semester's class. Needs 2 semesters with marks. Tests: `scripts/test-progress.mts` (in `npm run test:grades`). |
+| `lib/study.ts`, `components/study.tsx`, `app/study/` | **Study planner** (issue #6, item 5). `AppData.study = { prefs, blocks, activities, changes, done }`. A `StudyBlock` is a weekly block (day, start, end) of kind `unit` (one unit), `flex` (the app picks the unit each week) or `activity` (your own stuff: Gym, Work…, not counted as study). `draftPlan`: keeps activity blocks, places `round(hours × 60 / blockMins)` blocks in the free time of the regular timetable (classes ± `gapMins`, activities ± 15, 15 min between study blocks) inside each day's window, greedily: spread over the week first (−100 per block already that day, at most `maxPerDay`), then lighter class days, then the time preference (`any` = close to your classes, else morning 9 / afternoon 14 / evening 19), tidy :00/:30; then ~¼ become Flex (only with 2+ units, leaving each unit a fixed block) and the rest go round-robin (fewest first, not twice a day, a unit right after its class). `studyBetween` (cached per data object and week, like the week numbers): within the semester, breaks pause it (`pauseOnBreaks`), per-date `changes` skip a session or swap its unit; a block hit by a **moved/extra** class is `shifted` to the nearest free time that day (same length), one on a **regular** class is a `clash` (a plan problem, shown red); Flex is resolved week by week (`resolveFlex`): CATs/exams not done within `BOOST_DAYS` = 14 (take-home ones only once handed out) pull with `(exam 1.5 / CAT 1) × (15 − days)`, divided by 1 + Flex already given to that unit this week; none → `catchup` (least study that week, then least done ever). Ticks are `done` entries (`blockId@date`, with unit and minutes copied in so stats survive edits). `weekSummary` (Mon–Sun planned vs done, per unit), `studyStreak` (days in a row with a tick; days with nothing planned don't break it, today doesn't until it's over). UI: Study page (stats card, This week / Edit plan, phone = one day at a time); drag/resize use window pointer listeners (a block moved to another day remounts in that column) and `touch-none` on blocks so the page still scrolls elsewhere; `StudyToday` card on Today. Deleting a unit turns its blocks into Flex. Erase everything / sample reset keep prefs, activities and their blocks (`keepOnReset`); the sample has a drafted plan with Gym and some ticks. Older cloud data without `study` keeps this device's plan (`fromCloud`). Tests: `scripts/test-study.mts`, `scripts/e2e/study.cjs`. |
 | `lib/profile.ts` | Profile helpers: `normalizeProfile`, course length conversion between semesters/trimesters/years (`MONTHS_PER`: 6/4/12), `courseEnd()`, initials and first name. |
 | `lib/account.ts` | Firebase auth + Firestore sync (`users/{uid}` doc, `{json, updatedAt, deviceId, schema}`). |
 | `lib/firebase-config.ts` | Reads `.env.production` (committed; web config is public by design). |
@@ -90,7 +93,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 | `lib/parser.ts` | Timetable reader. `parseTables()` (rebuilt tables: time-major, day-major, list exports) with `readCell()` reading each box by line role; `parseGrid()`/`parseText()` = older line-based fallback for borderless/pasted text. |
 | `lib/sample.ts` | Sample semester (relative to today) + empty data. |
 | `components/` | `AppShell` (nav, account chip), `WeekView`/`MonthView`/`AgendaView`, `classes.tsx` (class sheet: skip, move/cancel/venue-online, meeting link, extra class form), `events.tsx`, `EventEditor`, `account.tsx`, `setup/*` (semester, breaks, units, timetable editor, **TimetableImport** review screen with group picker). |
-| `app/` | Routes: `/` Today, `/attendance`, `/calendar`, `/setup`, `/settings`, `/account`, `/profile`. |
+| `app/` | Routes: `/` Today, `/attendance`, `/calendar`, `/study`, `/grades`, `/setup`, `/settings`, `/account`, `/profile`. |
 | `firebase/firestore.rules` | Each user reads/writes only their own doc. **Publish manually** in the Firebase console when changed. |
 | `scripts/test-import.mts`, `test/fixtures/` | Import tests. Fixtures use made-up names; answers are in `expected.json`, `*.expected.json` and inline cases. |
 
@@ -187,6 +190,15 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   best/lowest unit, grade counts, Graph/Table. Shows from 2 semesters with marks.
 - Mock JSON files the user sends are **test data to type in** (engine test + browser run), never an import feature.
 
+**Study planner** (issue #6 item 5; the user picked these)
+- The app **drafts, you edit**: "Make me a draft" from preferences, then drag/resize/add/delete freely. "I'll build it
+  myself" starts from one block. Redo draft replaces unit + Flex blocks only (asks first); ticks stay.
+- Extra study time goes to **CATs/exams coming up** (Flex blocks), not to heavier units or weaker marks.
+- **"My own stuff"** (custom activities with an emoji) can go on the plan; the draft plans around them; not study.
+- **Tracking:** tick done + stats (hours this week, per unit) + 🔥 streak. Not tracked: activities.
+- Not built (ideas): assignment-linked blocks, per-date topic notes (a block has one note for every week), study
+  blocks in the Calendar week view, per-unit weighting, reminders.
+
 **Privacy**
 - **Never commit real timetables** (they contain real names). Test them locally only. Fixtures must use made-up names.
 - The repo is public.
@@ -209,8 +221,8 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
 - Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, 4 loading screen ✅,
-  6 GPA calculator + targets ✅, 7 progress graph ✅ (all live). **Next: 5 study planner** (not designed yet: start by
-  asking the user what they picture). Decisions are written in the issue (its GPA "still to decide" list was settled
+  6 GPA calculator + targets ✅, 7 progress graph ✅ (all live), 5 study planner ✅ (built on the session branch, waiting
+  for "put it live"). Decisions are written in the issue (its GPA "still to decide" list was settled
   as described under Grades above, but the issue text itself wasn't updated).
 - The exam timetable importer is live too: own .xls/.xlsx reader, PDF/Word, day blocks / days down / rooms down the
   side (Chuka-style class codes like EB1B) / lists, course or class-code picker, "time from bold print" notes.

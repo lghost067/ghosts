@@ -274,4 +274,92 @@ export interface AppData {
   profile: Profile | null;
   /** Marks and the grading system. Like the profile, they outlive a semester. */
   grades: Grades;
+  /** The study planner: a weekly study timetable that fits around your classes. */
+  study: Study;
+}
+
+/* ---------------- study planner */
+
+/** "My own stuff" on the plan: Gym, Work, Church… The draft plans around them. */
+export interface StudyActivity {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+}
+
+/**
+ * What a block is for:
+ * - "unit": studying one unit, every week.
+ * - "flex": the app picks the unit each week (the next CAT or exam within 2 weeks; otherwise whoever is behind).
+ * - "activity": one of your own activities (not counted as study).
+ */
+export type StudyBlockKind = "unit" | "flex" | "activity";
+
+/** One block of the weekly study timetable (repeats every week, like a class). */
+export interface StudyBlock {
+  id: string;
+  day: DayIndex;
+  start: string; // HH:mm
+  end: string; // HH:mm
+  kind: StudyBlockKind;
+  unitId?: string;
+  activityId?: string;
+  /** What to cover, e.g. "Past papers" (optional). */
+  note: string;
+}
+
+/** When you can study on one day. null in `StudyPrefs.windows` = no studying that day. */
+export interface StudyWindow {
+  start: string;
+  end: string;
+}
+
+export type StudyTime = "any" | "morning" | "afternoon" | "evening";
+
+/** What the draft is made from. */
+export interface StudyPrefs {
+  hoursPerWeek: number;
+  /** How long one block is (minutes). */
+  blockMins: number;
+  /** Breathing room before and after classes (minutes). */
+  gapMins: number;
+  /** At most this many hours of study in one day. */
+  maxPerDay: number;
+  /** Monday first, 7 entries. */
+  windows: (StudyWindow | null)[];
+  when: StudyTime;
+  /** Make about a quarter of the blocks Flex (they follow your CATs and exams). */
+  flex: boolean;
+  /** No study blocks during breaks (holidays, strikes). */
+  pauseOnBreaks: boolean;
+}
+
+/** A change to one block on one date: skip it, or study another unit that day. */
+export interface StudyChange {
+  id: string;
+  blockId: string;
+  date: string; // yyyy-MM-dd
+  skipped?: boolean;
+  /** Study this unit instead (for that date only). */
+  unitId?: string;
+}
+
+/** A block ticked off. Unit and length are copied in, so stats survive the plan being edited. */
+export interface StudyDone {
+  /** `blockId@date` */
+  key: string;
+  date: string;
+  unitId: string | null;
+  mins: number;
+  at: number;
+}
+
+export interface Study {
+  /** null = no plan made yet. */
+  prefs: StudyPrefs | null;
+  blocks: StudyBlock[];
+  activities: StudyActivity[];
+  changes: StudyChange[];
+  done: StudyDone[];
 }

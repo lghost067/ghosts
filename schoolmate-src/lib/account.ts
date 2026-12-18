@@ -207,7 +207,9 @@ function fromCloud(json: string): AppData {
   const parsed = normalize(raw);
   const local = getData();
   // Saved by a version from before grades: keep this device's grades.
-  const data = "grades" in raw ? parsed : { ...parsed, grades: local.grades };
+  let data = "grades" in raw ? parsed : { ...parsed, grades: local.grades };
+  // Saved by a version from before the study planner: keep this device's plan.
+  if (!("study" in raw)) data = { ...data, study: local.study };
   if ("breaks" in raw && "exceptions" in raw && "extras" in raw) return data;
   const slotById = new Map(local.timetable.map((t) => [t.id, t]));
   const eventById = new Map(local.events.map((e) => [e.id, e]));

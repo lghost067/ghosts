@@ -1,7 +1,8 @@
 "use client";
 
 import { absenceKey, type Occurrence } from "./schedule";
-import type { Absence, Break, ClassException, ExtraClass, GradeTerm, Grades, Semester, GradingSystem, Profile, Result, SchoolEvent, Slot, Target, Unit } from "./types";
+import type { Absence, Break, ClassException, ExtraClass, GradeTerm, Grades, Semester, GradingSystem, Profile, Result, SchoolEvent, Slot, Study, StudyActivity, StudyBlock, StudyChange, StudyPrefs, Target, Unit } from "./types";
+import { blockMins, draftPlan, type StudyOcc } from "./study";
 import { currentTerm, EMPTY_GRADES, matchPreset, sortBands, sortClasses } from "./grades";
 import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
@@ -100,6 +101,12 @@ export function deleteUnit(id: string) {
     extras: d.extras.filter((x) => x.unitId !== id),
     absences: d.absences.filter((a) => a.unitId !== id),
     events: d.events.map((e) => (e.unitId === id ? { ...e, unitId: null } : e)),
+    // Its study blocks keep their time and become Flex (the app picks a unit each week).
+    study: {
+      ...d.study,
+      blocks: d.study.blocks.map((b) => (b.kind === "unit" && b.unitId === id ? { ...b, kind: "flex" as const, unitId: undefined } : b)),
+      changes: d.study.changes.filter((c) => c.unitId !== id || c.skipped).map((c) => (c.unitId === id ? { ...c, unitId: undefined } : c)),
+    },
   }));
 }
 
@@ -276,4 +283,78 @@ export function setTarget(target: Target | null, degreeCredits?: number | null) 
 
 export function removeAllGrades() {
   update(() => ({ grades: EMPTY_GRADES }));
+}
+
+/* ---------------- study planner (no account needed) */
+
+function setStudy(fn: (s: Study) => Partial<Study>) {
+  update((d) => ({ study: { ...d.study, ...fn(d.study) } }));
+}
+
+/** Make (or redo) the draft: your own activity blocks stay, unit and Flex blocks are replaced. */
+export function applyDraft(prefs: StudyPrefs) {
+  const draft = draftPlan(getData(), prefs);
+  setStudy((s) => {
+    const ids = new Set(draft.blocks.map((b) => b.id));
+    return { prefs, blocks: draft.blocks, changes: s.changes.filter((c) => ids.has(c.blockId)) };
+  });
+  return draft;
+}
+
+export function saveStudyPrefs(prefs: StudyPrefs) {
+  setStudy(() => ({ prefs }));
+}
+
+export function saveStudyBlock(b: StudyBlock) {
+  setStudy((s) => ({ blocks: s.blocks.some((x) => x.id === b.id) ? s.blocks.map((x) => (x.id === b.id ? b : x)) : [...s.blocks, b] }));
+}
+
+export function deleteStudyBlock(id: string) {
+  setStudy((s) => ({ blocks: s.blocks.filter((b) => b.id !== id), changes: s.changes.filter((c) => c.blockId !== id) }));
+}
+
+/** Remove the whole plan (your own activities stay as things you can add again). */
+export function clearStudyPlan() {
+  setStudy(() => ({ blocks: [], changes: [] }));
+}
+
+export function saveActivity(a: StudyActivity) {
+  setStudy((s) => ({ activities: s.activities.some((x) => x.id === a.id) ? s.activities.map((x) => (x.id === a.id ? a : x)) : [...s.activities, a] }));
+}
+
+export function deleteActivity(id: string) {
+  setStudy((s) => {
+    const gone = new Set(s.blocks.filter((b) => b.activityId === id).map((b) => b.id));
+    return {
+      activities: s.activities.filter((a) => a.id !== id),
+      blocks: s.blocks.filter((b) => !gone.has(b.id)),
+      changes: s.changes.filter((c) => !gone.has(c.blockId)),
+    };
+  });
+}
+
+/** Skip one block on one date, or study another unit then. Nothing left different = the change goes. */
+export function setStudyChange(blockId: string, date: string, patch: Partial<Pick<StudyChange, "skipped" | "unitId">>) {
+  setStudy((s) => {
+    const existing = s.changes.find((c) => c.blockId === blockId && c.date === date);
+    const next: StudyChange = { ...(existing ?? { id: uid(), blockId, date }), ...patch };
+    if (!next.skipped) delete next.skipped;
+    if (!next.unitId) delete next.unitId;
+    const others = s.changes.filter((c) => c !== existing);
+    const key = `${blockId}@${date}`;
+    return {
+      changes: next.skipped || next.unitId ? [...others, next] : others,
+      // A skipped block can't be done.
+      done: next.skipped ? s.done.filter((x) => x.key !== key) : s.done,
+    };
+  });
+}
+
+/** Tick a study session off (or untick it). */
+export function toggleStudyDone(o: StudyOcc) {
+  setStudy((s) =>
+    s.done.some((x) => x.key === o.key)
+      ? { done: s.done.filter((x) => x.key !== o.key) }
+      : { done: [...s.done, { key: o.key, date: o.date, unitId: o.unitId, mins: blockMins(o), at: Date.now() }] }
+  );
 }
