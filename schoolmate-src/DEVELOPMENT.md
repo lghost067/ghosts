@@ -16,6 +16,7 @@ ghosts/                      ← repo root; GitHub Pages serves this root
 ```
 
 - **Deploying = pushing the built `schoolmate/` folder to the default branch `claude/hopeful-lamport-4obbou`.**
+  The cloud environment allows `lghost067.github.io`, so the live site can be loaded (Playwright) after a deploy.
   Pages deploys from that branch's root, and a run takes about a minute (watch the "pages build and deployment" action).
 - Work happens on a session branch, which is then pushed to the default branch to go live. Only do that when the work is
   tested and the user wants it live.
@@ -226,8 +227,8 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
 - Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, 4 loading screen ✅,
-  6 GPA calculator + targets ✅, 7 progress graph ✅ (all live), 5 study planner ✅ (built on the session branch, waiting
-  for "put it live"). Decisions are written in the issue (its GPA "still to decide" list was settled
+  6 GPA calculator + targets ✅, 7 progress graph ✅, 5 study planner ✅ (with Log a session and editable tick minutes) (all live).
+  Issue #6 is complete; the user closes it after testing. Decisions are written in the issue (its GPA "still to decide" list was settled
   as described under Grades above, but the issue text itself wasn't updated).
 - The exam timetable importer is live too: own .xls/.xlsx reader, PDF/Word, day blocks / days down / rooms down the
   side (Chuka-style class codes like EB1B) / lists, course or class-code picker, "time from bold print" notes.
