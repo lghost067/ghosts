@@ -1,6 +1,6 @@
 /** Checks the grade maths: npm run test:grades */
-import { average, blankResult, classOf, finalMark, gradeOf, matchPreset, nextClass, normalizeGrades, PRESETS, currentTerm, currentRows } from "../lib/grades";
-import type { GradingSystem, Result } from "../lib/types";
+import { average, blankResult, classOf, courseworkSoFar, examOutOf, finalMark, gradeOf, matchPreset, nextClass, normalizeGrades, PRESETS, currentTerm, currentRows } from "../lib/grades";
+import type { Coursework, CourseworkPart, GradingSystem, Result } from "../lib/types";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -15,8 +15,10 @@ const gpa = PRESETS.gpa4;
 
 console.log("Mean mark (most public unis)");
 ok(finalMark(r({ mark: 68 }), mean) === 68, "a typed mark is the final mark");
-ok(finalMark(r({ cat: 24, exam: 50 }), mean) === 74, "CAT 24/30 + exam 50/70 = 74");
-ok(finalMark(r({ cat: 24 }), mean) === null, "CAT alone isn't a final mark yet");
+const part = (weight: number, ...marks: [number, number][]): CourseworkPart => ({ weight, marks: marks.map(([score, outOf]) => ({ score, outOf })) });
+const cw = (cats: CourseworkPart | null, assignments: CourseworkPart | null = null, practicals: CourseworkPart | null = null): Coursework => ({ cats, assignments, practicals });
+ok(finalMark(r({ coursework: cw(part(30, [24, 30])), exam: 50 }), mean) === 74, "CAT 24/30 + exam 50/70 = 74");
+ok(finalMark(r({ coursework: cw(part(30, [24, 30])) }), mean) === null, "CAT alone isn't a final mark yet");
 ok(gradeOf(r({ mark: 70 }), mean)?.grade === "A", "70 is an A (cut-offs are inclusive)");
 ok(gradeOf(r({ mark: 69.9 }), mean)?.grade === "B", "69.9 is a B");
 ok(gradeOf(r({ mark: 12 }), mean)?.grade === "E", "12 is an E");
@@ -32,6 +34,23 @@ ok(nx?.cls.label === "First Class Honours" && near(nx.gap, 2.6), "67.4 is 2.6 be
 ok(nextClass(75, mean) === null, "nothing above First Class");
 ok(gradeOf(r({ grade: "B" }), mean)?.grade === "B" && gradeOf(r({ grade: "B" }), mean)?.mark === null, "a grade picked without a mark");
 ok(average([r({ grade: "B" })], mean).value === null, "a mean mark can't use a grade without a mark");
+
+console.log("\nCoursework");
+const twoCats = cw(part(30, [20, 30], [25, 30]));
+ok(courseworkSoFar(twoCats)?.score === 22.5, "two CATs 20/30 and 25/30 are averaged: 22.5/30");
+ok(finalMark(r({ coursework: twoCats, exam: 50 }), mean) === 72.5, "… + exam 50/70 = 72.5");
+ok(near(courseworkSoFar(cw(part(30, [15, 20], [24, 30])))!.score, 23.25), "CATs out of different totals: 15/20 and 24/30 → 23.25/30");
+const withAssign = cw(part(20, [15, 20]), part(10, [0, 10]));
+ok(examOutOf(withAssign) === 70, "CATs 20 + assignments 10 → exam out of 70");
+ok(finalMark(r({ coursework: withAssign, exam: 50 }), mean) === 65, "an assignment of 0 counts as done, got nothing: 15 + 0 + 50 = 65");
+ok(finalMark(r({ coursework: cw(part(20, [15, 20]), part(10)), exam: 50 }), mean) === null, "an assignment that counts but isn't in yet: no final mark");
+ok(courseworkSoFar(cw(part(20, [15, 20]), part(10)))?.complete === false, "… and the coursework says it's incomplete");
+ok(finalMark(r({ coursework: cw(part(20, [15, 20]), null), exam: 50 }), mean) === 65, "assignments N/A: not counted at all (15 + 50, exam out of 80)");
+const prac = cw(part(15, [12, 15]), part(5, [5, 5]), part(20, [18, 20]));
+ok(examOutOf(prac) === 60 && finalMark(r({ coursework: prac, exam: 45 }), mean) === 80, "CATs 15 + assignments 5 + practicals 20 + exam 45/60 = 80");
+ok(finalMark(r({ coursework: cw(part(60, [30, 60]), part(40, [40, 40])) }), mean) === 70, "all coursework, no exam: 30 + 40 = 70");
+const legacy = normalizeGrades({ system: mean, terms: [{ id: "t", name: "x", results: [{ id: "a", cat: 24, exam: 50 }] }] });
+ok(legacy.terms[0].results[0].coursework?.cats?.marks[0].score === 24 && finalMark(legacy.terms[0].results[0], mean) === 74, "a result saved with the old single CAT box still reads 74");
 
 console.log("\nCredits");
 const w = average([r({ mark: 80, credits: 4 }), r({ mark: 40, credits: 1 })], mean);
@@ -71,7 +90,7 @@ ok(matchPreset({ ...mean, passMark: 50 }).preset === "custom", "any change makes
 console.log("\nSaved data");
 const g = normalizeGrades({ system: { ...mean, bands: [...mean.bands].reverse() }, terms: [{ id: "t", name: "Y1S1", results: [{ id: "x", code: "SCS 111", mark: "68" }] }] });
 ok(g.system?.bands[0].grade === "A", "bands are sorted highest first");
-ok(g.terms[0].results[0].mark === 68 && g.terms[0].results[0].cat === null, "missing fields get defaults; numbers parse");
+ok(g.terms[0].results[0].mark === 68 && g.terms[0].results[0].coursework === null, "missing fields get defaults; numbers parse");
 ok(normalizeGrades(undefined).system === null && normalizeGrades("junk").terms.length === 0, "no grades → empty");
 ok(normalizeGrades({ system: { bands: [] } }).system === null, "a system without grades is dropped");
 

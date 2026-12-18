@@ -1,11 +1,11 @@
-import type { ClassBand, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, Result, Semester, TermFlag, Unit } from "./types";
+import type { ClassBand, Coursework, CourseworkPart, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, PartKind, Result, Semester, TermFlag, Unit } from "./types";
 
 /*
  * Grades: one engine for every grading system. A system is just a few settings:
  * - what gets averaged ("mark": a mean mark out of 100, or "points": a GPA),
  * - grade bands (from which mark each grade starts, and its points),
  * - classes on the final average (First Class from 70, or from a GPA),
- * - the pass mark and the CAT/exam split.
+ * - the pass mark and the usual coursework split (CATs 30, exam 70; assignments/practicals if they count).
  * Presets are ready-made settings. Changing any of them makes the system "custom".
  */
 
@@ -29,6 +29,8 @@ export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = 
     ],
     passMark: 40,
     catOutOf: 30,
+    assignmentWeight: null,
+    practicalWeight: null,
     capSupp: true,
     retake: "replace",
     termFlags: [],
@@ -55,6 +57,8 @@ export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = 
     classes: [],
     passMark: 40,
     catOutOf: 30,
+    assignmentWeight: null,
+    practicalWeight: null,
     capSupp: false,
     retake: "replace",
     termFlags: [],
@@ -96,6 +100,8 @@ function normalizeSystem(raw: unknown): GradingSystem | null {
     classes: sortClasses((Array.isArray(r.classes) ? r.classes : []).map((c) => ({ label: str(c?.label), min: num(c?.min) ?? 0 })).filter((c) => c.label)),
     passMark: num(r.passMark) ?? 40,
     catOutOf: Math.min(100, Math.max(0, num(r.catOutOf) ?? 30)),
+    assignmentWeight: weightOrNull(r.assignmentWeight),
+    practicalWeight: weightOrNull(r.practicalWeight),
     capSupp: !!r.capSupp,
     retake: r.retake === "both" ? "both" : "replace",
     termFlags: (Array.isArray(r.termFlags) ? r.termFlags : [])
@@ -104,10 +110,41 @@ function normalizeSystem(raw: unknown): GradingSystem | null {
   };
 }
 
-function normalizeResult(raw: unknown): Result | null {
+const weightOrNull = (v: unknown) => {
+  const x = num(v);
+  return x === null ? null : Math.min(100, Math.max(0, x));
+};
+
+export const PART_KINDS: PartKind[] = ["cats", "assignments", "practicals"];
+
+function normalizePart(raw: unknown): CourseworkPart | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as Partial<Result>;
+  const p = raw as Partial<CourseworkPart>;
+  return {
+    weight: weightOrNull(p.weight) ?? 0,
+    marks: (Array.isArray(p.marks) ? p.marks : [])
+      .map((m) => ({ score: num(m?.score), outOf: num(m?.outOf) }))
+      .filter((m): m is { score: number; outOf: number } => m.score !== null && m.outOf !== null && m.outOf > 0),
+  };
+}
+
+function normalizeCoursework(raw: unknown): Coursework | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Partial<Record<PartKind, unknown>>;
+  return { cats: normalizePart(c.cats), assignments: normalizePart(c.assignments), practicals: normalizePart(c.practicals) };
+}
+
+function normalizeResult(raw: unknown, s: GradingSystem | null): Result | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<Result> & { cat?: unknown };
   if (!r.id) return null;
+  let coursework = normalizeCoursework(r.coursework);
+  // Results saved before coursework parts had one CAT total, out of the system's CAT weight.
+  const oldCat = num(r.cat);
+  if (!coursework && oldCat !== null) {
+    const w = s?.catOutOf ?? 30;
+    coursework = { cats: { weight: w, marks: [{ score: oldCat, outOf: w }] }, assignments: null, practicals: null };
+  }
   return {
     ...(r as object),
     id: str(r.id),
@@ -116,7 +153,7 @@ function normalizeResult(raw: unknown): Result | null {
     name: str(r.name),
     credits: num(r.credits),
     mark: num(r.mark),
-    cat: num(r.cat),
+    coursework,
     exam: num(r.exam),
     grade: str(r.grade),
     supp: !!r.supp,
@@ -126,26 +163,79 @@ function normalizeResult(raw: unknown): Result | null {
 export function normalizeGrades(raw: unknown): Grades {
   if (!raw || typeof raw !== "object") return EMPTY_GRADES;
   const r = raw as Partial<Grades>;
+  const system = normalizeSystem(r.system);
   return {
     ...(r as object),
-    system: normalizeSystem(r.system),
+    system,
     terms: (Array.isArray(r.terms) ? r.terms : [])
       .filter((t): t is GradeTerm => !!t && typeof t === "object" && !!t.id)
       .map((t) => ({
         ...t,
         name: str(t.name),
         semesterStart: t.semesterStart ? str(t.semesterStart) : undefined,
-        results: (Array.isArray(t.results) ? t.results : []).map(normalizeResult).filter((x): x is Result => !!x),
+        results: (Array.isArray(t.results) ? t.results : []).map((x) => normalizeResult(x, system)).filter((x): x is Result => !!x),
       })),
   };
 }
 
 /* ------------------------------------------------------------------ maths */
 
-/** The unit's final mark out of 100: the mark typed in, else CAT + exam (both needed). Supps can be capped. */
+/** How much of the 100 the coursework parts that count take. The exam is out of the rest. */
+export function courseworkWeight(c: Coursework | null): number {
+  if (!c) return 0;
+  return PART_KINDS.reduce((sum, k) => sum + (c[k]?.weight ?? 0), 0);
+}
+
+export function examOutOf(c: Coursework | null): number {
+  return Math.max(0, 100 - courseworkWeight(c));
+}
+
+/** A part's marks towards the 100: the average of its marks (as fractions) times its weight. null = no marks yet. */
+export function partScore(p: CourseworkPart): number | null {
+  if (!p.marks.length) return null;
+  const avg = p.marks.reduce((sum, m) => sum + m.score / m.outOf, 0) / p.marks.length;
+  return avg * p.weight;
+}
+
+/** Coursework so far: what's in (out of how much). null = nothing in yet. */
+export function courseworkSoFar(c: Coursework | null): { score: number; outOf: number; complete: boolean } | null {
+  if (!c) return null;
+  let score = 0;
+  let outOf = 0;
+  let complete = true;
+  for (const k of PART_KINDS) {
+    const p = c[k];
+    if (!p || p.weight <= 0) continue;
+    const v = partScore(p);
+    if (v === null) {
+      complete = false;
+      continue;
+    }
+    score += v;
+    outOf += p.weight;
+  }
+  return outOf > 0 ? { score, outOf, complete } : null;
+}
+
+/** A new unit's coursework, from the system's usual split. */
+export function defaultCoursework(s: GradingSystem): Coursework {
+  const part = (w: number | null): CourseworkPart | null => (w === null ? null : { weight: w, marks: [] });
+  return { cats: part(s.catOutOf), assignments: part(s.assignmentWeight), practicals: part(s.practicalWeight) };
+}
+
+/**
+ * The unit's final mark out of 100: the mark typed in, else coursework + exam, once every part that
+ * counts has a mark and the exam is in. Supps can be capped.
+ */
 export function finalMark(r: Result, s: GradingSystem): number | null {
   let m = r.mark;
-  if (m === null && r.cat !== null && r.exam !== null) m = r.cat + r.exam;
+  if (m === null && r.coursework) {
+    const cw = courseworkSoFar(r.coursework);
+    const needExam = examOutOf(r.coursework) > 0;
+    const cwDone = !cw || cw.complete;
+    const hasAny = !!cw || r.exam !== null;
+    if (hasAny && cwDone && (!needExam || r.exam !== null)) m = (cw?.score ?? 0) + (needExam ? (r.exam ?? 0) : 0);
+  }
   if (m === null) return null;
   m = Math.min(100, Math.max(0, m));
   if (r.supp && s.capSupp) m = Math.min(m, s.passMark);
@@ -299,16 +389,6 @@ export function termFlagsFor(value: number, s: GradingSystem): TermFlag[] {
   return s.termFlags.filter((f) => (f.op === "atLeast" ? r(value) >= f.value : r(value) < f.value));
 }
 
-/**
- * A number field that may hold a sum, so several CATs and an assignment go in as "8+9+9" (a missed
- * one as 0). "" → null, junk → NaN.
- */
-export function parseSum(text: string): number | null {
-  const t = text.trim().replace(/,/g, ".");
-  if (!t) return null;
-  if (!/^[\d.\s+]+$/.test(t) || /^\+|\+\s*$/.test(t)) return NaN;
-  return t.split("+").reduce((sum, part) => sum + (part.trim() === "" ? NaN : Number(part.trim())), 0);
-}
 
 export const blankResult = (id: string, patch: Partial<Result> = {}): Result => ({
   id,
@@ -317,7 +397,7 @@ export const blankResult = (id: string, patch: Partial<Result> = {}): Result => 
   name: "",
   credits: null,
   mark: null,
-  cat: null,
+  coursework: null,
   exam: null,
   grade: "",
   supp: false,
@@ -334,6 +414,8 @@ export function matchPreset(s: GradingSystem): GradingSystem {
       sortClasses(x.classes).map((c) => [c.label, c.min]),
       x.passMark,
       x.catOutOf,
+      x.assignmentWeight,
+      x.practicalWeight,
       x.capSupp,
       x.retake,
       x.termFlags.map((f) => [f.label, f.op, f.value]),

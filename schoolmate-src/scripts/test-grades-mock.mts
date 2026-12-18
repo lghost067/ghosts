@@ -4,7 +4,7 @@
  * letter grades, a retake ticked as "supp / retake".
  */
 import { readFileSync } from "node:fs";
-import { average, blankResult, classOf, countedResults, failedResults, formatScore, gradeOf, parseSum, termFlagsFor } from "../lib/grades";
+import { average, blankResult, classOf, countedResults, failedResults, formatScore, gradeOf, termFlagsFor } from "../lib/grades";
 import type { Grades, GradingSystem, Result } from "../lib/types";
 
 type Band = { grade: string; min: number; max: number; fail?: boolean };
@@ -62,7 +62,10 @@ function systemFor(uniId: string, retake: "replace" | "both" = "replace"): Gradi
       bands: g.grade_bands!.map((b) => ({ grade: b.grade, min: b.min, points: null })),
       classes: g.classification_by_weighted_mean!.map((x) => ({ label: x.class, min: x.min })),
       passMark: Math.min(...g.grade_bands!.filter((b) => !b.fail).map((b) => b.min)),
-      catOutOf: c.cat1.max + c.cat2.max + c.assignment.max,
+      // The scheme: CAT 1 /10 and CAT 2 /10 (worth 20 together), an assignment /10, exam /70.
+      catOutOf: c.cat1.max + c.cat2.max,
+      assignmentWeight: c.assignment.max,
+      practicalWeight: null,
       capSupp: true,
       retake,
       termFlags: [],
@@ -77,6 +80,8 @@ function systemFor(uniId: string, retake: "replace" | "both" = "replace"): Gradi
     classes: [],
     passMark: 0,
     catOutOf: 30,
+    assignmentWeight: null,
+    practicalWeight: null,
     capSupp: false,
     retake,
     termFlags: [
@@ -86,7 +91,7 @@ function systemFor(uniId: string, retake: "replace" | "both" = "replace"): Gradi
   };
 }
 
-const field = (v: number | null) => (v === null ? "0" : String(v)); // a missed CAT is typed as 0
+const zero = (v: number | null) => v ?? 0; // a missed CAT is typed in as 0: done, got nothing
 
 for (const st of mock.students) {
   console.log(`\n${st.id} (${st.university_id})${st._edge_cases ? ` — ${st._edge_cases}` : ""}`);
@@ -94,9 +99,14 @@ for (const st of mock.students) {
   if (st.units) {
     const s = systemFor(st.university_id);
     const results: Result[] = st.units.map((u, i) => {
-      // Typed in the "CAT" box as a sum, like "8+9+9".
-      const cat = parseSum(`${field(u.cat1)}+${field(u.cat2)}+${field(u.assignment)}`);
-      return blankResult(`r${i}`, { code: u.code, name: u.name, credits: u.credit_units, cat, exam: parseSum(String(u.exam)) });
+      // Typed in like a student would: two marks under CATs (averaged, worth 20), one under Assignments (worth 10).
+      const c = mock.universities.find((x) => x.id === st.university_id)!.grading_scheme.components!;
+      const coursework = {
+        cats: { weight: c.cat1.max + c.cat2.max, marks: [{ score: zero(u.cat1), outOf: c.cat1.max }, { score: zero(u.cat2), outOf: c.cat2.max }] },
+        assignments: { weight: c.assignment.max, marks: [{ score: zero(u.assignment), outOf: c.assignment.max }] },
+        practicals: null,
+      };
+      return blankResult(`r${i}`, { code: u.code, name: u.name, credits: u.credit_units, coursework, exam: u.exam });
     });
     for (const r of results) {
       const g = gradeOf(r, s)!;

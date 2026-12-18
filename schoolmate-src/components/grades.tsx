@@ -8,7 +8,11 @@ import {
   average,
   countedResults,
   failedResults,
-  parseSum,
+  courseworkSoFar,
+  defaultCoursework,
+  examOutOf,
+  PART_KINDS,
+  partScore,
   replacedIds,
   termFlagsFor,
   blankResult,
@@ -23,7 +27,7 @@ import {
   scaleLabel,
 } from "@/lib/grades";
 import { useData } from "@/lib/store";
-import type { ClassBand, GradeBand, GradeTerm, GradingPreset, GradingSystem, Result, TermFlag, Unit } from "@/lib/types";
+import type { ClassBand, Coursework, GradeBand, GradeTerm, GradingPreset, GradingSystem, PartKind, Result, TermFlag, Unit } from "@/lib/types";
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
 import { Badge, Button, Card, Checkbox, Field, Input, Modal, SectionTitle, Segmented, Select } from "./ui";
@@ -82,7 +86,7 @@ export function systemSummary(s: GradingSystem): string {
     .slice(0, 4)
     .map((b) => `${b.grade} ${b.min}+`)
     .join(", ");
-  return `${grades}${s.bands.length > 4 ? "…" : ""} · ${s.basis === "mark" ? "mean mark" : `GPA /${s.scaleMax}`} · CAT ${s.catOutOf} + exam ${100 - s.catOutOf}`;
+  return `${grades}${s.bands.length > 4 ? "…" : ""} · ${s.basis === "mark" ? "mean mark" : `GPA /${s.scaleMax}`} · ${splitText(defaultCoursework(s))}`;
 }
 
 /* ------------------------------------------------------------------ first run */
@@ -344,7 +348,8 @@ function ResultRow({
 }) {
   const g = result ? gradeOf(result, s) : null;
   const pass = g?.mark != null ? g.mark >= s.passMark : g ? (g.points ?? 1) > 0 : true;
-  const partial = result && !g && result.cat !== null ? `CAT ${fmt(result.cat)}/${s.catOutOf}` : null;
+  const cw = result && !g ? courseworkSoFar(result.coursework) : null;
+  const partial = cw ? `Coursework ${fmt(cw.score)}/${cw.outOf}` : result && !g && result.exam !== null ? `Exam ${fmt(result.exam)}/${examOutOf(result.coursework)}` : null;
   return (
     <li>
       <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-3 py-2.5 text-left", replaced && "opacity-55")}>
@@ -389,6 +394,59 @@ function ResultRow({
 
 type Mode = "mark" | "catexam" | "grade";
 
+const PART_LABEL: Record<PartKind, { tab: string; one: string; few: string }> = {
+  cats: { tab: "CATs", one: "CAT", few: "CATs" },
+  assignments: { tab: "Assignments", one: "Assignment", few: "Assignments" },
+  practicals: { tab: "Practicals", one: "Practical", few: "Practicals" },
+};
+
+/** "CATs 20 + Assignments 10 + exam 70" */
+function splitText(c: Coursework | null): string {
+  const parts = PART_KINDS.filter((k) => c?.[k]).map((k) => `${PART_LABEL[k].tab} ${fmt(c![k]!.weight)}`);
+  const exam = examOutOf(c);
+  return [...parts, ...(exam > 0 ? [`exam ${fmt(exam)}`] : [])].join(" + ") || "no exam";
+}
+
+type MarkRow = { key: string; score: string; outOf: string };
+type PartDraft = { on: boolean; weight: string; marks: MarkRow[] };
+type CwDraft = Record<PartKind, PartDraft>;
+
+function cwDraft(c: Coursework, s: GradingSystem): CwDraft {
+  const fallback: Record<PartKind, number> = { cats: s.catOutOf || 30, assignments: s.assignmentWeight ?? 10, practicals: s.practicalWeight ?? 10 };
+  const one = (k: PartKind): PartDraft => {
+    const p = c[k];
+    const weight = p?.weight ?? fallback[k];
+    const marks = (p?.marks ?? []).map((m) => ({ key: uid(), score: String(m.score), outOf: String(m.outOf) }));
+    return { on: !!p, weight: String(weight), marks: marks.length ? marks : [{ key: uid(), score: "", outOf: String(weight) }] };
+  };
+  return { cats: one("cats"), assignments: one("assignments"), practicals: one("practicals") };
+}
+
+/** The coursework a draft describes, and what's wrong with it. Empty score boxes are left out; a 0 counts. */
+function readCw(d: CwDraft): { cw: Coursework; errors: Record<PartKind, string>; total: number } {
+  const cw = { cats: null, assignments: null, practicals: null } as Coursework;
+  const errors = { cats: "", assignments: "", practicals: "" };
+  let total = 0;
+  for (const k of PART_KINDS) {
+    const p = d[k];
+    if (!p.on) continue;
+    const weight = parse(p.weight);
+    if (weight === null || !Number.isFinite(weight) || weight <= 0 || weight > 100) errors[k] = "worth 1 to 100 marks";
+    const marks = [];
+    for (const m of p.marks) {
+      const score = parse(m.score);
+      const outOf = parse(m.outOf);
+      if (score === null) continue;
+      if (outOf === null || !Number.isFinite(outOf) || outOf <= 0) errors[k] ||= "each mark needs an “out of”";
+      else if (!Number.isFinite(score) || score < 0 || score > outOf) errors[k] ||= `a mark is more than its “out of”`;
+      else marks.push({ score, outOf });
+    }
+    total += weight ?? 0;
+    cw[k] = { weight: Number.isFinite(weight) ? (weight ?? 0) : 0, marks };
+  }
+  return { cw, errors, total };
+}
+
 function ResultModal({
   s,
   result,
@@ -407,32 +465,34 @@ function ResultModal({
   onDelete?: () => void;
   onClose: () => void;
 }) {
-  const initialMode: Mode = result.cat !== null || result.exam !== null ? "catexam" : result.mark === null && result.grade ? "grade" : "mark";
+  const initialMode: Mode = result.coursework || result.exam !== null ? "catexam" : result.mark === null && result.grade ? "grade" : "mark";
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [tab, setTab] = useState<PartKind>("cats");
   const str = (n: number | null) => (n === null ? "" : String(n));
   const [f, setF] = useState({
     code: result.code,
     name: result.name,
     mark: str(result.mark),
-    cat: str(result.cat),
     exam: str(result.exam),
     grade: result.grade || s.bands[0]?.grade || "",
     credits: str(result.credits),
     supp: result.supp,
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
-  const examOutOf = 100 - s.catOutOf;
+  const [draft, setDraft] = useState<CwDraft>(() => cwDraft(result.coursework ?? defaultCoursework(s), s));
+  const setPart = (k: PartKind, patch: Partial<PartDraft>) => setDraft({ ...draft, [k]: { ...draft[k], ...patch } });
 
+  const { cw, errors: cwErrors, total } = readCw(draft);
+  const examMax = Math.max(0, 100 - total);
   const mark = parse(f.mark);
-  // "8+9+9": several CATs and an assignment, added up.
-  const cat = parseSum(f.cat);
-  const exam = parseSum(f.exam);
+  const exam = parse(f.exam);
   const credits = parse(f.credits);
   const bad = (v: number | null, max: number) => v !== null && (!Number.isFinite(v) || v < 0 || v > max);
   const errors = {
     mark: mode === "mark" && bad(mark, 100) ? "0 to 100" : "",
-    cat: mode === "catexam" && bad(cat, s.catOutOf) ? `0 to ${s.catOutOf}` : "",
-    exam: mode === "catexam" && bad(exam, examOutOf) ? `0 to ${examOutOf}` : "",
+    exam: mode === "catexam" && bad(exam, examMax) ? `0 to ${fmt(examMax)}` : "",
+    split: mode === "catexam" && total > 100 ? "the coursework is worth more than 100" : "",
+    cw: mode === "catexam" ? PART_KINDS.map((k) => cwErrors[k]).find(Boolean) ?? "" : "",
     credits: bad(credits, 60) || credits === 0 ? "1 to 60" : "",
     name: !fixedName && !f.code.trim() && !f.name.trim() ? "add a code or a name" : "",
   };
@@ -443,20 +503,27 @@ function ResultModal({
     code: fixedName ? result.code : f.code.trim().toUpperCase(),
     name: fixedName ? result.name : f.name.trim(),
     mark: mode === "mark" ? mark : null,
-    cat: mode === "catexam" ? cat : null,
-    exam: mode === "catexam" ? exam : null,
+    coursework: mode === "catexam" ? cw : null,
+    exam: mode === "catexam" && examMax > 0 ? exam : null,
     grade: mode === "grade" ? f.grade : "",
     credits,
     supp: f.supp,
   };
   const preview = ok ? gradeOf(next, s) : null;
-  const capped = ok && next.supp && s.capSupp && preview?.mark !== null && (mode === "mark" ? (mark ?? 0) : (cat ?? 0) + (exam ?? 0)) > s.passMark;
+  const raw = ok ? gradeOf({ ...next, supp: false }, s)?.mark : null;
+  const capped = !!preview && next.supp && s.capSupp && raw != null && raw > s.passMark;
+  const soFar = mode === "catexam" ? courseworkSoFar(cw) : null;
+  const missing = mode === "catexam" ? PART_KINDS.filter((k) => cw[k] && cw[k]!.weight > 0 && !cw[k]!.marks.length) : [];
 
   const save = () => {
     if (!ok) return;
     onSave(next);
     onClose();
   };
+
+  const p = draft[tab];
+  const label = PART_LABEL[tab];
+  const pScore = cw[tab] ? partScore(cw[tab]!) : null;
 
   return (
     <Modal
@@ -510,7 +577,7 @@ function ResultModal({
             onChange={setMode}
             options={[
               { value: "mark", label: "Final mark" },
-              { value: "catexam", label: "CAT + exam" },
+              { value: "catexam", label: "Coursework + exam" },
               // A letter alone can't make a mean mark.
               ...(s.basis === "points" || mode === "grade" ? [{ value: "grade" as Mode, label: "Just the grade" }] : []),
             ]}
@@ -522,13 +589,122 @@ function ResultModal({
           </Field>
         )}
         {mode === "catexam" && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={`CAT (out of ${s.catOutOf})`} hint={errors.cat && <span className="text-bad">{errors.cat}</span>}>
-              <Input autoFocus={!!fixedName} inputMode="text" value={f.cat} onChange={(e) => set({ cat: e.target.value })} placeholder={`e.g. ${Math.round(s.catOutOf * 0.8)}`} />
-            </Field>
-            <Field label={`Exam (out of ${examOutOf})`} hint={errors.exam && <span className="text-bad">{errors.exam}</span>}>
-              <Input inputMode="text" value={f.exam} onChange={(e) => set({ exam: e.target.value })} placeholder="not yet" />
-            </Field>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-line">
+              <div role="tablist" className="grid grid-cols-3 border-b border-line">
+                {PART_KINDS.map((k) => {
+                  const d = draft[k];
+                  const n = cw[k]?.marks.length ?? 0;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === k}
+                      onClick={() => setTab(k)}
+                      className={cn(
+                        "-mb-px flex flex-col items-center border-b-2 px-1 py-2 text-[13px] font-medium transition",
+                        tab === k ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
+                      )}
+                    >
+                      {PART_LABEL[k].tab}
+                      <span className={cn("text-[11px] font-normal", cwErrors[k] ? "text-bad" : "text-faint")}>
+                        {!d.on ? "N/A" : cwErrors[k] ? "check" : n ? `${n} · ${fmt(parse(d.weight) ?? 0)} marks` : `${fmt(parse(d.weight) ?? 0)} marks`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="space-y-3 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Segmented<"on" | "off">
+                    value={p.on ? "on" : "off"}
+                    onChange={(v) => setPart(tab, { on: v === "on" })}
+                    options={[
+                      { value: "on", label: "Counts" },
+                      { value: "off", label: "N/A" },
+                    ]}
+                  />
+                  {p.on && (
+                    <label className="flex items-center gap-2 text-[13px] text-muted">
+                      Worth
+                      <span className="w-16">
+                        <Input aria-label={`${label.tab} worth`} inputMode="decimal" value={p.weight} onChange={(e) => setPart(tab, { weight: e.target.value })} className="text-center" />
+                      </span>
+                      of 100
+                    </label>
+                  )}
+                </div>
+                {!p.on ? (
+                  <p className="text-[13px] text-muted">{label.few} don’t count towards this unit’s final mark.</p>
+                ) : (
+                  <>
+                    <ul className="space-y-2">
+                      {p.marks.map((m, i) => (
+                        <li key={m.key} className="flex items-center gap-2">
+                          <span className="w-[88px] shrink-0 text-[13px] text-muted">
+                            {label.one} {i + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <Input
+                              aria-label={`${label.one} ${i + 1} score`}
+                              inputMode="decimal"
+                              value={m.score}
+                              placeholder="mark"
+                              onChange={(e) => setPart(tab, { marks: p.marks.map((x, j) => (j === i ? { ...x, score: e.target.value } : x)) })}
+                              className="text-center"
+                            />
+                          </span>
+                          <span className="text-faint">/</span>
+                          <span className="w-16 shrink-0">
+                            <Input
+                              aria-label={`${label.one} ${i + 1} out of`}
+                              inputMode="decimal"
+                              value={m.outOf}
+                              onChange={(e) => setPart(tab, { marks: p.marks.map((x, j) => (j === i ? { ...x, outOf: e.target.value } : x)) })}
+                              className="text-center"
+                            />
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${label.one} ${i + 1}`}
+                            disabled={p.marks.length === 1 && !m.score}
+                            onClick={() =>
+                              setPart(tab, { marks: p.marks.length === 1 ? [{ ...m, score: "" }] : p.marks.filter((_, j) => j !== i) })
+                            }
+                          >
+                            <X size={14} />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-1 text-accent"
+                        onClick={() => setPart(tab, { marks: [...p.marks, { key: uid(), score: "", outOf: p.marks[p.marks.length - 1]?.outOf || p.weight }] })}
+                      >
+                        <Plus size={14} /> Add {tab === "cats" ? "CAT" : label.one.toLowerCase()}
+                      </Button>
+                      <span className={cn("text-xs", cwErrors[tab] ? "text-bad" : "text-muted")}>
+                        {cwErrors[tab] ||
+                          (pScore !== null
+                            ? `${cw[tab]!.marks.length > 1 ? "Average" : "That’s"} ${fmt((pScore / (cw[tab]!.weight || 1)) * 100)}% → ${fmt(pScore)} of ${fmt(cw[tab]!.weight)}`
+                            : "A 0 counts. Leave it empty if it’s not out yet.")}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 items-end gap-3">
+              <Field label={`Exam (out of ${fmt(examMax)})`} hint={errors.exam && <span className="text-bad">{errors.exam}</span>}>
+                <Input inputMode="decimal" value={examMax > 0 ? f.exam : ""} disabled={examMax <= 0} onChange={(e) => set({ exam: e.target.value })} placeholder={examMax > 0 ? "not yet" : "no exam"} />
+              </Field>
+              <p className={cn("pb-2 text-xs", errors.split ? "text-bad" : "text-faint")}>{errors.split || splitText(cw)}</p>
+            </div>
           </div>
         )}
         {mode === "grade" && (
@@ -560,10 +736,12 @@ function ResultModal({
               {s.basis === "points" && preview.points !== null && <span> · {preview.points} points</span>}
               {capped && <span className="text-warn"> · capped at the pass mark ({s.passMark}) for a supp</span>}
             </>
-          ) : mode === "catexam" && cat !== null && exam === null ? (
-            `CAT ${Number.isFinite(cat) ? fmt(cat) : "?"}/${s.catOutOf} so far. Add the exam mark when it’s out.`
-          ) : mode === "catexam" ? (
-            "Several CATs or an assignment? Add them up with +, like 8+9+9 (a missed one is 0)."
+          ) : mode === "catexam" && ok ? (
+            missing.length && (soFar || exam !== null) ? (
+              `Still to come: ${missing.map((k) => PART_LABEL[k].few.toLowerCase()).join(" and ")} (or set ${missing.length > 1 ? "them" : "it"} to N/A).`
+            ) : soFar ? (
+              `Coursework ${fmt(soFar.score)}/${fmt(soFar.outOf)} so far. Add the exam when it’s out.`
+            ) : null
           ) : null}
         </p>
         <button type="submit" hidden />
@@ -639,6 +817,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
   const [classes, setClasses] = useState(initial.classes.map(toClass));
   const [passMark, setPassMark] = useState(String(initial.passMark));
   const [catOutOf, setCatOutOf] = useState(String(initial.catOutOf));
+  const [assignW, setAssignW] = useState(initial.assignmentWeight === null ? "" : String(initial.assignmentWeight));
+  const [practW, setPractW] = useState(initial.practicalWeight === null ? "" : String(initial.practicalWeight));
   const [capSupp, setCapSupp] = useState(initial.capSupp);
   const [retake, setRetake] = useState(initial.retake);
   const toFlag = (f: TermFlag): Row<TermFlag> => ({ key: uid(), label: f.label, op: f.op, value: String(f.value) });
@@ -652,6 +832,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
     setClasses(x.classes.map(toClass));
     setPassMark(String(x.passMark));
     setCatOutOf(String(x.catOutOf));
+    setAssignW(x.assignmentWeight === null ? "" : String(x.assignmentWeight));
+    setPractW(x.practicalWeight === null ? "" : String(x.practicalWeight));
     setCapSupp(x.capSupp);
     setRetake(x.retake);
     setFlags(x.termFlags.map(toFlag));
@@ -666,8 +848,10 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
   const bandErr = bands.some((b) => !b.grade.trim() || !inRange(b.min, 100) || (basis === "points" && !inRange(b.points, scaleMax)));
   const dupGrade = new Set(bands.map((b) => b.grade.trim())).size !== bands.length;
   const classErr = classes.some((c) => !c.label.trim() || !inRange(c.min, classMax));
+  const splitTotal = (n(catOutOf) ?? 0) + (n(assignW) ?? 0) + (n(practW) ?? 0);
+  const splitOk = inRange(catOutOf, 100) && inRange(assignW, 100, false) && inRange(practW, 100, false) && splitTotal <= 100;
   const flagErr = flags.some((f) => !f.label.trim() || !inRange(f.value, classMax));
-  const ok = bands.length > 0 && !bandErr && !dupGrade && !classErr && !flagErr && inRange(passMark, 100) && inRange(catOutOf, 100);
+  const ok = bands.length > 0 && !bandErr && !dupGrade && !classErr && !flagErr && inRange(passMark, 100) && splitOk;
 
   const draft = (): GradingSystem => ({
     preset: "custom",
@@ -677,6 +861,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
     classes: classes.map((c) => ({ label: c.label.trim(), min: n(c.min)! })),
     passMark: n(passMark)!,
     catOutOf: n(catOutOf)!,
+    assignmentWeight: n(assignW),
+    practicalWeight: n(practW),
     capSupp,
     retake,
     termFlags: flags.map((f) => ({ label: f.label.trim(), op: f.op === "below" ? "below" : "atLeast", value: n(f.value)! })),
@@ -844,13 +1030,34 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
           </Button>
         </div>
 
+        <div>
+          <span className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px] font-medium text-muted">
+            Usual split of the 100 marks
+            <span className={cn("text-xs font-normal", splitTotal > 100 ? "text-bad" : "text-faint")}>
+              {splitTotal > 100 ? "more than 100" : `exam out of ${fmt(100 - splitTotal)}`}
+            </span>
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ["CATs", catOutOf, setCatOutOf, true],
+                ["Assignments", assignW, setAssignW, false],
+                ["Practicals", practW, setPractW, false],
+              ] as const
+            ).map(([lbl, v, setV, req]) => (
+              <Field key={lbl} label={<span className="text-xs">{lbl}</span>}>
+                <Input inputMode="decimal" value={v} placeholder="N/A" className={cn("text-center", !inRange(v, 100, !req) && "border-bad/70")} onChange={(e) => setV(e.target.value)} />
+              </Field>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-faint">What a new unit starts with. Each unit can change it, and several CATs (or assignments) are averaged. Leave a box empty if it doesn’t count.</p>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="Pass mark">
             <Input inputMode="decimal" value={passMark} className={cn(!inRange(passMark, 100) && "border-bad/70")} onChange={(e) => setPassMark(e.target.value)} />
           </Field>
-          <Field label="CAT is out of" hint={inRange(catOutOf, 100) ? `exam out of ${100 - (n(catOutOf) ?? 0)}` : undefined}>
-            <Input inputMode="decimal" value={catOutOf} className={cn(!inRange(catOutOf, 100) && "border-bad/70")} onChange={(e) => setCatOutOf(e.target.value)} />
-          </Field>
+
         </div>
         <label className="flex items-start gap-2.5 text-[13px] text-muted">
           <span className="pt-0.5">

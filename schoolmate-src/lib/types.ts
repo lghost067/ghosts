@@ -178,8 +178,11 @@ export interface GradingSystem {
   /** Highest first. Can be empty. */
   classes: ClassBand[];
   passMark: number;
-  /** CAT is out of this, the exam out of the rest (30 → CAT /30 + exam /70). */
+  /** The usual split for a new unit: CATs are worth this many marks… */
   catOutOf: number;
+  /** …assignments and practicals this many (null = they don't count), and the exam the rest. */
+  assignmentWeight: number | null;
+  practicalWeight: number | null;
   /** A supplementary exam's mark is capped at the pass mark. */
   capSupp: boolean;
   /** A passed supp/retake replaces the earlier attempt in the overall average, or both attempts count. */
@@ -187,6 +190,23 @@ export interface GradingSystem {
   /** Labels each semester's average can earn (Dean's List, probation…). */
   termFlags: TermFlag[];
 }
+
+export type PartKind = "cats" | "assignments" | "practicals";
+
+/** One CAT, assignment or practical: a score out of something. 0 counts (done, got nothing). */
+export interface ScoreMark {
+  score: number;
+  outOf: number;
+}
+
+/** CATs, assignments or practicals for one unit: worth `weight` marks of the 100, from the average of its marks. */
+export interface CourseworkPart {
+  weight: number;
+  marks: ScoreMark[];
+}
+
+/** null = doesn't count for this unit (N/A). */
+export type Coursework = Record<PartKind, CourseworkPart | null>;
 
 /** One unit's result. Code and name are copied in so it survives the unit being deleted (new semester). */
 export interface Result {
@@ -199,8 +219,9 @@ export interface Result {
   credits: number | null;
   /** Final mark out of 100, if typed in directly. */
   mark: number | null;
-  /** CAT out of `catOutOf` (all CATs and assignments added up) and exam out of the rest: the mark is their sum when `mark` is empty. */
-  cat: number | null;
+  /** Coursework, when the final mark isn't typed in: the mark is the coursework plus the exam. */
+  coursework: Coursework | null;
+  /** Out of what's left after the coursework (CATs 30 → exam out of 70). */
   exam: number | null;
   /** A grade picked instead of a mark ("" = none). Used only when there's no mark. */
   grade: string;
