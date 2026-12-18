@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, addWeeks, format, isSameDay, parseISO } from "date-fns";
-import { BookOpen, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, Flame, NotebookPen, Pencil, Plus, RotateCcw, Settings2, Shuffle, Sparkles, Trash2, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -12,8 +12,12 @@ import {
   saveActivity,
   saveStudyBlock,
   saveStudyPrefs,
+  deleteLog,
+  logSession,
+  setDoneMinutes,
   setStudyChange,
   toggleStudyDone,
+  updateLog,
 } from "@/lib/actions";
 import { useNow } from "@/lib/hooks";
 import { occurrencesBetween, visible } from "@/lib/schedule";
@@ -25,6 +29,7 @@ import {
   fmtMins,
   hhmm,
   isStudy,
+  logsBetween,
   studyBetween,
   studyOn,
   studyStreak,
@@ -33,7 +38,7 @@ import {
   weekSummary,
   type StudyOcc,
 } from "@/lib/study";
-import type { AppData, DayIndex, StudyActivity, StudyBlock, StudyPrefs, StudyTime } from "@/lib/types";
+import type { AppData, DayIndex, StudyActivity, StudyBlock, StudyDone, StudyPrefs, StudyTime } from "@/lib/types";
 import { cn, DAYS, DAYS_SHORT, dayIndexOf, fmtRange, fmtTime, minutesOf, plural, tint, toISODate, uid, weekStart } from "@/lib/utils";
 import { eventLabel } from "./events";
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Label, Modal, SectionTitle, Segmented, Select } from "./ui";
@@ -56,6 +61,7 @@ export function StudyPage() {
   const [editing, setEditing] = useState<{ block: StudyBlock; isNew: boolean } | null>(null);
   const [sessionKey, setSessionKey] = useState<{ key: string; date: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [logging, setLogging] = useState<LogTarget | null>(null);
 
   if (!data.semester || !data.units.length) {
     return (
@@ -139,6 +145,9 @@ export function StudyPage() {
           ]}
         />
         <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setLogging({ key: null, date: toISODate(now) })}>
+            <NotebookPen size={14} /> Log a session
+          </Button>
           <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)}>
             <Settings2 size={14} /> Plan settings
           </Button>
@@ -186,6 +195,7 @@ export function StudyPage() {
         day={day}
         setDay={setDay}
         onSession={(o) => setSessionKey({ key: o.key, date: o.date })}
+        onLog={(x) => setLogging({ key: x.key, date: x.date })}
         onBlock={(b) => setEditing({ block: b, isNew: false })}
         onAdd={(d, start) => {
           const len = data.study.prefs?.blockMins ?? 60;
@@ -201,6 +211,7 @@ export function StudyPage() {
 
       <PlanSettings data={data} open={settingsOpen} onClose={() => setSettingsOpen(false)} onDrafted={afterDraft} />
       {editing && <BlockEditor data={data} block={editing.block} isNew={editing.isNew} onClose={() => setEditing(null)} />}
+      {logging && <LogModal data={data} target={logging} onClose={() => setLogging(null)} />}
       {session && (
         <SessionSheet
           data={data}
@@ -321,6 +332,7 @@ function StudyGrid({
   day,
   setDay,
   onSession,
+  onLog,
   onBlock,
   onAdd,
 }: {
@@ -331,6 +343,7 @@ function StudyGrid({
   day: DayIndex;
   setDay: (d: DayIndex) => void;
   onSession: (o: StudyOcc) => void;
+  onLog: (x: StudyDone) => void;
   onBlock: (b: StudyBlock) => void;
   onAdd: (day: DayIndex, start: number) => void;
 }) {
@@ -520,6 +533,34 @@ function StudyGrid({
     );
   };
 
+  // Sessions logged by hand (no time of day): chips under the day.
+  const logs = mode === "week" ? logsBetween(data, weekIso[0], weekIso[6]) : [];
+  const logChips = (d: DayIndex) => {
+    const mine = logs.filter((x) => x.date === weekIso[d]);
+    if (!mine.length) return null;
+    return (
+      <div className="flex flex-wrap gap-1">
+        {mine.map((x) => {
+          const u = data.units.find((y) => y.id === x.unitId);
+          return (
+            <button
+              key={x.key}
+              type="button"
+              onClick={() => onLog(x)}
+              title="Logged session"
+              className="flex max-w-full items-center gap-1 truncate rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted hover:text-fg"
+            >
+              <NotebookPen size={11} className="shrink-0" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: u?.color ?? "var(--faint)" }} />
+              <span className="truncate">{u?.code ?? "Study"}</span>
+              <span className="tabular-nums text-faint">{fmtMins(x.mins)}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   const gutter = (
     <div>
       {hours.map((h) => (
@@ -559,6 +600,12 @@ function StudyGrid({
             );
           })}
         </div>
+        {logChips(shownDay) && (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-xs text-faint">Logged</span>
+            {logChips(shownDay)}
+          </div>
+        )}
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="grid" style={{ gridTemplateColumns: "52px minmax(0, 1fr)" }}>
             {gutter}
@@ -577,6 +624,7 @@ function StudyGrid({
               <div key={d} className={cn("border-l border-line px-2 py-2", isToday && "bg-accent/[0.05]")}>
                 <span className={cn("text-xs font-medium text-muted", isToday && "text-accent")}>{DAYS_SHORT[d]}</span>{" "}
                 {mode === "week" && <span className={cn("text-lg font-semibold tabular-nums", isToday && "text-accent")}>{format(parseISO(weekIso[d]), "d")}</span>}
+                {logChips(d) && <div className="mt-1">{logChips(d)}</div>}
               </div>
             );
           })}
@@ -768,6 +816,8 @@ function SessionSheet({ data, o, onClose, onEditPlan }: { data: AppData; o: Stud
           </p>
         )}
         {o.block.note && <p className="text-muted">📝 {o.block.note}</p>}
+
+        {study && o.done && <MinutesField key={o.key} value={o.doneMins ?? blockMins(o)} whole={blockMins(o)} onChange={(m) => setDoneMinutes(o.key, m)} />}
 
         {study && (
           <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
@@ -1170,26 +1220,146 @@ function PlanSettingsForm({ data, onClose, onDrafted }: { data: AppData; onClose
   );
 }
 
+/* ------------------------------------------------------------------ minutes studied, logged sessions */
+
+/** How long you studied: quick picks plus any number of minutes. Saves as you change it. */
+function MinutesField({ value, whole, onChange }: { value: number; whole?: number; onChange: (mins: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const picks = [...new Set([30, 45, 60, 90, 120, ...(whole ? [whole] : [])])].sort((a, b) => a - b);
+  const set = (m: number) => {
+    setText(String(m));
+    onChange(m);
+  };
+  return (
+    <div>
+      <Label hint={whole ? (value === whole ? "The whole block" : `Block is ${fmtMins(whole)}`) : undefined}>How long you studied</Label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {picks.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => set(m)}
+            className={cn("rounded-md border px-2 py-1 text-[12.5px] tabular-nums transition", m === value ? "border-accent/60 bg-accent/15 text-fg" : "border-line text-muted hover:text-fg")}
+          >
+            {fmtMins(m)}
+          </button>
+        ))}
+        <span className="flex items-center gap-1.5">
+          <Input
+            type="number"
+            min={1}
+            max={24 * 60}
+            inputMode="numeric"
+            aria-label="Minutes studied"
+            className="h-8 w-20"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              const m = Number(e.target.value);
+              if (m > 0 && m <= 24 * 60) onChange(m);
+            }}
+          />
+          <span className="text-xs text-faint">min</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** A logged session being added (key null) or edited. */
+type LogTarget = { key: string | null; date: string };
+
+function LogModal({ data, target, onClose }: { data: AppData; target: LogTarget; onClose: () => void }) {
+  const existing = target.key ? data.study.done.find((x) => x.key === target.key) : undefined;
+  const [unitId, setUnitId] = useState<string>(existing ? (existing.unitId ?? "") : (data.units[0]?.id ?? ""));
+  const [date, setDate] = useState(existing?.date ?? target.date);
+  const [mins, setMins] = useState(existing?.mins ?? 60);
+  const valid = mins > 0 && mins <= 24 * 60 && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const save = () => {
+    const p = { unitId: unitId || null, date, mins };
+    if (existing) updateLog(existing.key, p);
+    else logSession(p);
+    onClose();
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={existing ? "Logged session" : "Log a session"}
+      footer={
+        <>
+          {existing && (
+            <Button
+              variant="danger"
+              size="sm"
+              className="mr-auto"
+              onClick={() => {
+                deleteLog(existing.key);
+                onClose();
+              }}
+            >
+              <Trash2 size={14} /> Delete
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={save} disabled={!valid}>
+            {existing ? "Save" : "Log it"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-[13px] text-muted">Studied without a block? Log it here: it counts in your hours and your streak.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Unit">
+            <Select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+              {data.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.code} · {u.name}
+                </option>
+              ))}
+              <option value="">No particular unit</option>
+            </Select>
+          </Field>
+          <Field label="Day">
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        </div>
+        <MinutesField key={existing?.key ?? "new"} value={mins} onChange={setMins} />
+      </div>
+    </Modal>
+  );
+}
+
 /* ------------------------------------------------------------------ Today page card */
 
 export function StudyToday({ data, now }: { data: AppData; now: Date }) {
   const iso = toISODate(now);
+  const [logging, setLogging] = useState<LogTarget | null>(null);
   const list = studyOn(data, iso).filter((o) => o.kind !== "activity");
-  if (!data.study.blocks.length) return null;
+  const logs = logsBetween(data, iso, iso);
+  if (!data.study.blocks.length && !logs.length) return null;
   const nowMins = now.getHours() * 60 + now.getMinutes();
   return (
     <Card className="p-4">
       <SectionTitle
         icon={<BookOpen size={14} />}
         action={
-          <Link href="/study" className="text-xs text-muted hover:text-fg">
-            Study plan →
-          </Link>
+          <div className="flex items-center gap-3">
+            <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setLogging({ key: null, date: iso })}>
+              + Log a session
+            </button>
+            <Link href="/study" className="text-xs text-muted hover:text-fg">
+              Study plan →
+            </Link>
+          </div>
         }
       >
         Study today
       </SectionTitle>
-      {list.length === 0 ? (
+      {list.length === 0 && logs.length === 0 ? (
         <p className="mt-3 text-[13px] text-muted">No study blocks today. Rest is part of the plan 😌</p>
       ) : (
         <ul className="mt-3 space-y-2">
@@ -1205,6 +1375,7 @@ export function StudyToday({ data, now }: { data: AppData; now: Date }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-medium tabular-nums text-muted">{fmtRange(o.start, o.end)}</span>
                     {live && !o.done && <Badge className="bg-accent/15 text-accent">● Now</Badge>}
+                    {o.done && o.doneMins !== null && o.doneMins !== blockMins(o) && <Badge className="bg-surface-3 text-muted">{fmtMins(o.doneMins)} done</Badge>}
                     {o.status === "shifted" && <Badge className="bg-surface-3 text-muted">↷ Moved</Badge>}
                     {skipped && <Badge className="bg-surface-3 text-faint">Skipped</Badge>}
                     {o.block.kind === "flex" && (
@@ -1221,8 +1392,36 @@ export function StudyToday({ data, now }: { data: AppData; now: Date }) {
               </li>
             );
           })}
+          {logs.map((x) => {
+            const u = data.units.find((y) => y.id === x.unitId);
+            return (
+              <li key={x.key}>
+                <button
+                  type="button"
+                  onClick={() => setLogging({ key: x.key, date: x.date })}
+                  className="flex w-full items-center gap-3 rounded-lg border border-dashed border-line-strong p-3 text-left hover:bg-surface-2"
+                >
+                  <NotebookPen size={16} className="shrink-0 text-muted" />
+                  <div className="w-1 self-stretch rounded-full" style={{ background: u?.color ?? "var(--faint)" }} />
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-medium text-muted">Logged · {fmtMins(x.mins)}</span>
+                    <p className="mt-0.5 truncate text-sm font-medium">
+                      {u ? (
+                        <>
+                          <span className="font-mono text-xs text-muted">{u.code}</span> {u.name}
+                        </>
+                      ) : (
+                        "Study"
+                      )}
+                    </p>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
+      {logging && <LogModal data={data} target={logging} onClose={() => setLogging(null)} />}
     </Card>
   );
 }

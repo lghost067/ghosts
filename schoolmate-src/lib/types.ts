@@ -345,9 +345,12 @@ export interface StudyChange {
   unitId?: string;
 }
 
-/** A block ticked off. Unit and length are copied in, so stats survive the plan being edited. */
+/**
+ * A block ticked off, or a session logged by hand (study without a block). Unit and minutes are copied in, so stats
+ * survive the plan being edited. `mins` can be less than the block (stopped early) or more.
+ */
 export interface StudyDone {
-  /** `blockId@date` */
+  /** `blockId@date` for a ticked block; `log:<id>` for a logged session. */
   key: string;
   date: string;
   unitId: string | null;

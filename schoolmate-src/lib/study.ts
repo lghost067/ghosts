@@ -244,6 +244,8 @@ export interface StudyOcc {
   clashes: Occurrence[];
   change: StudyChange | null;
   done: boolean;
+  /** Minutes studied, when ticked (the whole block unless changed). */
+  doneMins: number | null;
 }
 
 /** A study session that counts for the stats (not your own activities, not skipped). */
@@ -286,7 +288,7 @@ function weekOccs(data: AppData, monday: Date): StudyOcc[] {
   const classes = occurrencesBetween(data, days[0], days[6]).filter(happens);
   const unitIds = new Set(data.units.map((u) => u.id));
   const changeBy = new Map(study.changes.map((c) => [`${c.blockId}@${c.date}`, c]));
-  const doneKeys = new Set(study.done.map((x) => x.key));
+  const doneBy = new Map(study.done.map((x) => [x.key, x]));
 
   for (let d = 0; d < 7; d++) {
     const iso = days[d];
@@ -317,7 +319,8 @@ function weekOccs(data: AppData, monday: Date): StudyOcc[] {
         swapped: !!swap,
         clashes: [],
         change,
-        done: doneKeys.has(key),
+        done: doneBy.has(key),
+        doneMins: doneBy.get(key)?.mins ?? null,
       };
       const iv: Iv = [minutesOf(b.start), minutesOf(b.end)];
       const hits = todays.filter((o) => overlaps(iv, [minutesOf(o.start), minutesOf(o.end)]));
@@ -490,6 +493,14 @@ export function studyStreak(data: AppData, now: Date): number {
     else if (planned.has(iso) && iso < today) break;
   }
   return streak;
+}
+
+/** A session logged by hand (not a ticked block). */
+export const isLog = (x: StudyDone) => x.key.startsWith("log:");
+
+/** Sessions logged by hand with a date between `from` and `to`. */
+export function logsBetween(data: AppData, from: string, to: string) {
+  return data.study.done.filter((x) => isLog(x) && x.date >= from && x.date <= to).sort((a, b) => a.at - b.at);
 }
 
 /** "1h 30m", "45m", "2h". */

@@ -128,6 +128,10 @@ const store = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sch
   await page.goto(URL + '/');
   const card = page.locator('div.rounded-xl:has(h2:has-text("Study today"))');
   pass(await card.count() === 1, 'Today page: "Study today" card');
+  await card.locator('button:has-text("Log a session")').click();
+  await dlg.locator('button:text-is("30m")').click();
+  await dlg.locator('button:has-text("Log it")').click();
+  pass((await card.innerText()).includes('Logged · 30m'), 'Today card: "+ Log a session" → "Logged · 30m" row');
   await card.screenshot({ path: `${OUT}/s7-today-card.png` }).catch(() => {});
 
   // Desktop: the whole week, drag a block to another day.

@@ -1,5 +1,6 @@
 // The Kevin study-planner mock (test/fixtures/study/mock-kevin.json), typed in through the screens on a phone with the
-// clock at Thu 21 Jan 2027: plan settings, all 15 blocks, the skip and the 2 swaps, every tick. Then the saved data is
+// clock at Thu 21 Jan 2027: plan settings, all 15 blocks, the skip and the 2 swaps, every tick (one as 45 min), the 2
+// sessions with no block (Log a session). Then the saved data is
 // checked by the engine test (--data), and the stats card, ↷ / clash boxes and a shift explanation are read off the screen.
 // The semester, units, classes, one-off changes and tests are seeded (they're not what's being tested).
 const { chromium, devices } = require('playwright');
@@ -90,28 +91,38 @@ const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   await tab(6); await swap(box(6, code('u2')), 'u4'); await tick(box(6, code('u4'))); // b10 Sun 17 → SPM, ticked
   await tab(3); await tick(flexBox(3));                                        // b07 Thu 14
   await tab(4); await tick(box(4, code('u5')));                                // b11 Fri 15 (a clash: still tickable)
+  await box(4, code('u5')).click();                                            // …stopped after 45 min
+  pass((await dlg.getByLabel('Minutes studied').inputValue()) === '60', 'a ticked block starts at the whole block (60 min)');
+  await dlg.locator('button:text-is("45m")').click();
+  await dlg.locator('> div').last().screenshot({ path: `${OUT}/k6-minutes.png` });
+  await dlg.locator('button[aria-label=Close]').click();
   await prev();                                                                // week of 4 Jan
   await tab(3); await tick(box(3, code('u5'))); await tick(flexBox(3));        // b06, b07 Thu 7
-  d = await store();
-  pass(d.study.changes.length === 3 && d.study.done.length === 7, `3 changes (1 skip, 2 swaps) and the 7 ticks that have a block`);
-  pass(d.study.done.find((x) => x.key.endsWith('@2027-01-15')).mins === 60, 'the tick on b11 (Fri 15) saves the whole block, 60 min (the mock has 45)');
 
-  // On screen, before the 2 ticks with no block and the 45-min one (the screens can't make those).
-  await page.click('button:has-text("This week")').catch(() => {});
+  // Study with no block: 180 min on Tue 5 Jan (before the semester) and 45 min on Tue 19 Jan (a reading day).
+  for (const t of mock.ticks.filter((x) => !x.blockId)) {
+    await page.click('button:has-text("Log a session")');
+    await dlg.locator('select').selectOption({ value: t.unitId });
+    await dlg.locator('input[type=date]').fill(t.date);
+    await dlg.getByLabel('Minutes studied').fill(String(t.minutes));
+    if (t.date === '2027-01-19') await dlg.locator('> div').last().screenshot({ path: `${OUT}/k7-log.png` });
+    await dlg.locator('button:has-text("Log it")').click();
+  }
+  d = await store();
+  pass(d.study.changes.length === 3 && d.study.done.length === 9 && d.study.done.filter((x) => x.key.startsWith('log:')).length === 2, '3 changes (1 skip, 2 swaps), 7 ticks and 2 logged sessions');
+  pass(d.study.done.find((x) => x.key.endsWith('@2027-01-15')).mins === 45, 'b11 on Fri 15 saved as 45 min');
+
+  // The week of 4 Jan shows the 5 Jan session under Tue, and tapping it opens it.
+  await tab(1);
+  const chip = page.locator('main .md\\:hidden button[title="Logged session"]');
+  pass((await chip.innerText()).includes('SCS 306') && (await chip.innerText()).includes('3h'), 'Tue 5 Jan: a "SCS 306 3h" logged chip');
+  await chip.click();
+  pass((await dlg.getByLabel('Minutes studied').inputValue()) === '180' && (await dlg.innerText()).includes('Logged session'), 'tap it: the logged session, 180 min, to edit or delete');
+  await dlg.locator('button:has-text("Cancel")').click();
+
   await page.goto(URL + '/study/');
   let main = await page.locator('main').innerText();
-  pass(/1h\s*of 8h 45m studied/.test(main) && main.includes('5 days streak'), 'stats card from the screens alone: 1h of 8h 45m, 5 days streak (mock: 1h 45m, 6 days, see below)');
-
-  // Add what the screens can't: 180 min on 5 Jan and 45 min on 19 Jan with no block, and b11's tick as 45 min.
-  await page.evaluate((ticks) => {
-    const d = JSON.parse(localStorage.getItem('schoolmate:v1'));
-    d.study.done = d.study.done.map((x) => (x.key.endsWith('@2027-01-15') ? { ...x, mins: 45 } : x));
-    for (const t of ticks) d.study.done.push({ key: `manual-${t.date}@${t.date}`, date: t.date, unitId: t.unitId, mins: t.minutes, at: 0 });
-    localStorage.setItem('schoolmate:v1', JSON.stringify(d));
-  }, mock.ticks.filter((t) => !t.blockId));
-  await page.reload();
-  main = await page.locator('main').innerText();
-  pass(/1h 45m\s*of 8h 45m studied/.test(main) && main.includes('6 days streak'), 'with those added: 1h 45m of 8h 45m studied, 6 days streak');
+  pass(/1h 45m\s*of 8h 45m studied/.test(main) && main.includes('6 days streak'), 'all typed in: 1h 45m of 8h 45m studied, 6 days streak (the mock\'s numbers)');
   await page.screenshot({ path: `${OUT}/k2-this-week.png`, fullPage: true });
 
   // What the screen shows: ↷ and clash boxes, and why b10 moved on Sunday.

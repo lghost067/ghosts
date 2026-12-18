@@ -1,5 +1,5 @@
 /** Checks the study planner engine: npm run test:study. */
-import { blockMins, defaultPrefs, draftPlan, EMPTY_STUDY, isStudy, keepOnReset, normalizeStudy, studyBetween, studyOn, studyStreak, templateClashes, weekSummary } from "../lib/study";
+import { blockMins, defaultPrefs, draftPlan, EMPTY_STUDY, isStudy, keepOnReset, logsBetween, normalizeStudy, studyBetween, studyOn, studyStreak, templateClashes, weekSummary } from "../lib/study";
 import type { AppData, DayIndex, SchoolEvent, Slot, StudyBlock, StudyPrefs, Unit } from "../lib/types";
 import { minutesOf } from "../lib/utils";
 
@@ -145,6 +145,22 @@ const tickDays = (list: string[]) => ({ ...d, study: { ...d.study, done: list.ma
 ok(studyStreak(tickDays(days.slice(0, 3)), new Date(`${days[3]}T12:00`)) === 3, `ticks on ${days.slice(0, 3).join(", ")}: a 3-day streak, today not done yet`);
 ok(studyStreak(tickDays([days[0], days[2]]), new Date(`${days[3]}T12:00`)) === 1, "a planned day with nothing done breaks it");
 ok(studyStreak(tickDays(days.slice(0, 6)), new Date("2027-01-11T08:00")) === 6, "Sunday (nothing planned) doesn't break it");
+
+console.log("\nMinutes studied and logged sessions");
+const base1 = withPlan(base(), prefs);
+const w1 = studyBetween(base1, "2027-01-04", "2027-01-10").filter(isStudy);
+const part = { ...base1, study: { ...base1.study, done: [{ key: w1[0].key, date: w1[0].date, unitId: w1[0].unitId, mins: 40, at: 0 }] } };
+ok(studyOn(part, w1[0].date).find((x) => x.key === w1[0].key)!.doneMins === 40, "a tick can hold less than the block (40 of 60 min)");
+ok(weekSummary(part, new Date(2027, 0, 8, 12)).done === 40, "…and the week counts the 40");
+const logged = { ...base1, study: { ...base1.study, done: [
+  { key: "log:a", date: "2027-01-09", unitId: "c", mins: 90, at: 1 },
+  { key: "log:b", date: "2027-01-24", unitId: null, mins: 30, at: 2 },
+] } };
+const s2 = weekSummary(logged, new Date(2027, 0, 8, 12));
+ok(s2.done === 90 && s2.byUnit.find((u) => u.unitId === "c")!.done === 90 && s2.planned === 600, "a logged session (90 min, Sat) counts as done for its unit, not as planned");
+ok(logsBetween(logged, "2027-01-04", "2027-01-10").length === 1 && studyOn(logged, "2027-01-09").every((o) => !o.done), "logged sessions are listed by date and don't tick any block");
+ok(weekSummary(logged, new Date(2027, 0, 20, 12)).done === 30, "a logged session with no particular unit still counts in the week");
+ok(studyStreak(tickDays([days[0], days[1]]), new Date(`${days[2]}T12:00`)) === 2 && studyStreak({ ...d, study: { ...d.study, done: [{ key: "log:x", date: "2027-01-10", unitId: null, mins: 30, at: 0 }] } }, new Date("2027-01-10T20:00")) === 1, "a logged session counts for the streak (even on a day with nothing planned)");
 
 console.log("\nLoading and resets");
 const junk = normalizeStudy({ prefs: { hoursPerWeek: "x", windows: [1, 2] }, blocks: [{ id: "1", day: 9, start: "10:00", end: "11:00" }, { id: "2", day: 1, start: "10:00", end: "11:00" }, null], done: "no" });

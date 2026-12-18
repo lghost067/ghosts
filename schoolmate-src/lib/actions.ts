@@ -350,6 +350,27 @@ export function setStudyChange(blockId: string, date: string, patch: Partial<Pic
   });
 }
 
+/** How long you actually studied in a ticked block (or a logged session). */
+export function setDoneMinutes(key: string, mins: number) {
+  if (!(mins > 0)) return;
+  setStudy((s) => ({ done: s.done.map((x) => (x.key === key ? { ...x, mins: Math.round(mins) } : x)) }));
+}
+
+/** Study with no block (on a break, a free day, longer than planned…). Returns its key. */
+export function logSession(p: { unitId: string | null; date: string; mins: number }) {
+  const key = `log:${uid()}`;
+  setStudy((s) => ({ done: [...s.done, { key, date: p.date, unitId: p.unitId, mins: Math.round(p.mins), at: Date.now() }] }));
+  return key;
+}
+
+export function updateLog(key: string, p: { unitId: string | null; date: string; mins: number }) {
+  setStudy((s) => ({ done: s.done.map((x) => (x.key === key ? { ...x, unitId: p.unitId, date: p.date, mins: Math.round(p.mins) } : x)) }));
+}
+
+export function deleteLog(key: string) {
+  setStudy((s) => ({ done: s.done.filter((x) => x.key !== key) }));
+}
+
 /** Tick a study session off (or untick it). */
 export function toggleStudyDone(o: StudyOcc) {
   setStudy((s) =>

@@ -3,7 +3,7 @@
  * Flex pick, weekly total, the streak and the drafts. npm run test:study runs it too.
  *
  * The mock is in its own format; `mockToData` turns it into the app's data. Units marked current: false are
- * past units (not in the app). Ticks without a block (studied with no block) become done entries of their own.
+ * past units (not in the app). Ticks without a block become logged sessions ("Log a session").
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseISO } from "date-fns";
@@ -56,7 +56,7 @@ export function mockToData(m: any, prefsOver: Partial<StudyPrefs> = {}): AppData
     study: {
       ...EMPTY_STUDY, prefs, blocks, activities,
       changes: m.overrides.map((o: any, i: number) => ({ id: `ch${i}`, blockId: o.blockId, date: o.date, ...(o.action === "skip" ? { skipped: true } : { unitId: o.unitId }) })),
-      done: m.ticks.map((t: any, i: number) => ({ key: t.blockId ? `${t.blockId}@${t.date}` : `manual${i}@${t.date}`, date: t.date, unitId: t.unitId, mins: t.minutes, at: 0 })),
+      done: m.ticks.map((t: any, i: number) => ({ key: t.blockId ? `${t.blockId}@${t.date}` : `log:${i}`, date: t.date, unitId: t.unitId, mins: t.minutes, at: 0 })),
     },
   };
 }
@@ -82,7 +82,7 @@ function savedData(path: string): AppData {
       ...d.study,
       blocks: d.study.blocks.map((b) => ({ ...b, id: id(b.id) })),
       changes: d.study.changes.map((c) => ({ ...c, blockId: id(c.blockId) })),
-      done: d.study.done.map((x) => ({ ...x, key: `${id(x.key.split("@")[0])}@${x.key.split("@")[1]}` })),
+      done: d.study.done.map((x) => (x.key.includes("@") ? { ...x, key: `${id(x.key.split("@")[0])}@${x.key.split("@")[1]}` } : x)),
     },
   };
 }
