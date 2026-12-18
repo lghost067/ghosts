@@ -221,8 +221,10 @@ export interface Result {
   mark: number | null;
   /** Coursework, when the final mark isn't typed in: the mark is the coursework plus the exam. */
   coursework: Coursework | null;
-  /** Out of what's left after the coursework (CATs 30 → exam out of 70). */
+  /** The exam mark, out of `examOf`. The exam is worth what's left after the coursework (CATs 30 → 70). */
   exam: number | null;
+  /** What the exam paper is marked out of (null = the same as its worth). Scaled to its worth. */
+  examOf: number | null;
   /** A grade picked instead of a mark ("" = none). Used only when there's no mark. */
   grade: string;
   /** A supplementary exam or a retake. */

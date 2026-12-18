@@ -49,6 +49,9 @@ ok(finalMark(r({ coursework: cw(part(20, [15, 20]), null), exam: 50 }), mean) ==
 const prac = cw(part(15, [12, 15]), part(5, [5, 5]), part(20, [18, 20]));
 ok(examOutOf(prac) === 60 && finalMark(r({ coursework: prac, exam: 45 }), mean) === 80, "CATs 15 + assignments 5 + practicals 20 + exam 45/60 = 80");
 ok(finalMark(r({ coursework: cw(part(60, [30, 60]), part(40, [40, 40])) }), mean) === 70, "all coursework, no exam: 30 + 40 = 70");
+const half = cw(part(30, [24, 30]), part(10, [8, 10]), part(10, [5, 10]));
+ok(examOutOf(half) === 50 && finalMark(r({ coursework: half, exam: 49, examOf: 70 }), mean) === 24 + 8 + 5 + 35, "exam worth 50 but marked out of 70: 49/70 → 35 (total 72)");
+ok(finalMark(r({ coursework: half, exam: 45 }), mean) === 82, "no \"out of\" set: the exam is out of its worth (45/50)");
 const legacy = normalizeGrades({ system: mean, terms: [{ id: "t", name: "x", results: [{ id: "a", cat: 24, exam: 50 }] }] });
 ok(legacy.terms[0].results[0].coursework?.cats?.marks[0].score === 24 && finalMark(legacy.terms[0].results[0], mean) === 74, "a result saved with the old single CAT box still reads 74");
 

@@ -18,11 +18,13 @@ export function targetPlanFor(data: AppData): TargetPlan | null {
   return planTarget(data.grades, s, data.semester, data.units, t);
 }
 
+const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
 /** "Exam 47/70", "62 total", "B (60+)" — what one unit needs, short enough for a row. */
 export function needText(u: UnitNeed, s: GradingSystem): string {
   const grade = s.basis === "points" ? bandFor(u.need, s)?.grade : null;
   if (u.covered) return "covered ✓";
-  if (u.examNeed !== null && u.examShare !== null) return `exam ${ceilMark(u.examNeed)}/${u.examShare}${grade ? ` (${grade})` : ""}`;
+  if (u.examNeed !== null && u.examShare !== null) return `exam ${ceilMark(u.examNeed)}/${fmtNum(u.examOf ?? u.examShare)}${grade ? ` (${grade})` : ""}`;
   return grade ? `${grade} · ${ceilMark(u.need)}+` : `${ceilMark(u.need)} total`;
 }
 

@@ -64,6 +64,10 @@ const assign: Coursework = { cats: { weight: 20, marks: [{ score: 15, outOf: 20 
 p = plan(mean, [unit("a")], [res("a", { coursework: assign })], T(60));
 ok(p.units[0].examNeed === null && near(p.units[0].need, 60) && near(p.units[0].max, 95), "an assignment still to come: shows the total needed (60), no exam figure");
 
+const fifty: Coursework = { cats: { weight: 30, marks: [{ score: 15, outOf: 30 }] }, assignments: { weight: 10, marks: [{ score: 10, outOf: 10 }] }, practicals: { weight: 10, marks: [{ score: 10, outOf: 10 }] } };
+p = plan(mean, [unit("a")], [res("a", { coursework: fifty, examOf: 70 })], T(80));
+ok(near(p.units[0].examNeed, 63), "exam worth 50, paper out of 70: coursework 35/50, First Class 80 → 45 of 50 = 63/70 on the paper");
+
 console.log("\nGPA");
 p = plan(gpa, [unit("a"), unit("b")], [res("a", { grade: "A" }), res("b", {})], T(3.5));
 ok(near(p.units[0].need, 60), "A in, GPA 3.5 → the other unit needs a B (3.0, from 60)");

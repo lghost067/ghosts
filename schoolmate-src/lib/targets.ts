@@ -1,4 +1,4 @@
-import { bandFor, countedResults, courseworkSoFar, currentRows, currentTerm, examOutOf, PART_KINDS, scoreOf } from "./grades";
+import { bandFor, countedResults, courseworkSoFar, currentRows, currentTerm, examMarkedOutOf, examOutOf, examPoints, PART_KINDS, scoreOf } from "./grades";
 import type { Grades, GradingSystem, Result, Semester, Target, Unit } from "./types";
 
 /*
@@ -23,12 +23,14 @@ export interface PlanUnit {
   coursework: { score: number; outOf: number; complete: boolean } | null;
   /** The exam's share of the 100, if it isn't in yet (null = the exam is in, or there's no exam). */
   examShare: number | null;
+  /** What the exam paper is marked out of (70 even when it's worth 50). */
+  examOf: number | null;
 }
 
 export interface UnitNeed extends PlanUnit {
   /** The final mark this unit should get. */
   need: number;
-  /** The exam mark that gets it there (out of `examShare`), when the coursework is all in. */
+  /** The exam mark that gets it there (out of `examOf`, the paper), when the coursework is all in. */
   examNeed: number | null;
   /** Even full marks can't reach the level the others aim for: it's at its max. */
   atMax: boolean;
@@ -83,6 +85,7 @@ function planUnit(key: string, r: Result | null, unit: Unit | null, s: GradingSy
   let max = 100;
   let coursework: PlanUnit["coursework"] = null;
   let examShare: number | null = null;
+  let examOf: number | null = null;
   if (r?.coursework) {
     coursework = courseworkSoFar(r.coursework);
     const missing = PART_KINDS.reduce((sum, k) => {
@@ -90,18 +93,19 @@ function planUnit(key: string, r: Result | null, unit: Unit | null, s: GradingSy
       return sum + (p && p.weight > 0 && !p.marks.length ? p.weight : 0);
     }, 0);
     const share = examOutOf(r.coursework);
-    const examIn = r.exam !== null ? r.exam : 0;
+    const examIn = examPoints(r) ?? 0;
     floor = (coursework?.score ?? 0) + (share > 0 ? examIn : 0);
     max = floor + missing + (share > 0 && r.exam === null ? share : 0);
     examShare = share > 0 && r.exam === null ? share : null;
+    examOf = examShare !== null ? examMarkedOutOf(r) : null;
   } else if (r && r.exam !== null) {
-    floor = r.exam;
+    floor = examPoints(r) ?? 0;
   }
   if (r?.supp && s.capSupp) {
     floor = Math.min(floor, s.passMark);
     max = Math.min(max, s.passMark);
   }
-  return { ...base, floor, max: Math.max(floor, max), coursework, examShare };
+  return { ...base, floor, max: Math.max(floor, max), coursework, examShare, examOf };
 }
 
 /** The graded results and the units left, for this semester or overall. */
@@ -157,7 +161,8 @@ export function planTarget(g: Grades, s: GradingSystem, semester: Semester | nul
     pending.map((u) => {
       const need = level === null ? u.floor : markFor(level, u, s);
       const cwDone = !!u.coursework?.complete && u.examShare !== null;
-      const examNeed = cwDone ? Math.max(0, need - u.coursework!.score) : null;
+      // In the paper's own marks: 45 of the 50 it's worth, on a paper out of 70 → 63/70.
+      const examNeed = cwDone ? (Math.max(0, need - u.coursework!.score) / u.examShare!) * (u.examOf ?? u.examShare!) : null;
       return { ...u, need, examNeed, atMax: level !== null && need >= u.max - eps && scoreAt(u.max, s) < level - eps, covered: need <= u.floor + eps };
     });
   if (worst >= goal - eps) return { ...empty, state: "secured", units: needs(null) };

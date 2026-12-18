@@ -155,6 +155,7 @@ function normalizeResult(raw: unknown, s: GradingSystem | null): Result | null {
     mark: num(r.mark),
     coursework,
     exam: num(r.exam),
+    examOf: (num(r.examOf) ?? 0) > 0 ? num(r.examOf) : null,
     grade: str(r.grade),
     supp: !!r.supp,
   };
@@ -196,6 +197,19 @@ export function courseworkWeight(c: Coursework | null): number {
 
 export function examOutOf(c: Coursework | null): number {
   return Math.max(0, 100 - courseworkWeight(c));
+}
+
+/** What the exam paper is marked out of: as typed in, else the exam's worth. */
+export function examMarkedOutOf(r: Pick<Result, "coursework" | "examOf">): number {
+  return r.examOf ?? examOutOf(r.coursework);
+}
+
+/** The exam's marks towards the 100: 49/70 on an exam worth 50 → 35. null = not in. */
+export function examPoints(r: Pick<Result, "coursework" | "exam" | "examOf">): number | null {
+  if (r.exam === null) return null;
+  const worth = examOutOf(r.coursework);
+  const of = examMarkedOutOf(r);
+  return of > 0 ? (r.exam / of) * worth : 0;
 }
 
 /** A part's marks towards the 100: the average of its marks (as fractions) times its weight. null = no marks yet. */
@@ -242,7 +256,7 @@ export function finalMark(r: Result, s: GradingSystem): number | null {
     const needExam = examOutOf(r.coursework) > 0;
     const cwDone = !cw || cw.complete;
     const hasAny = !!cw || r.exam !== null;
-    if (hasAny && cwDone && (!needExam || r.exam !== null)) m = (cw?.score ?? 0) + (needExam ? (r.exam ?? 0) : 0);
+    if (hasAny && cwDone && (!needExam || r.exam !== null)) m = (cw?.score ?? 0) + (needExam ? (examPoints(r) ?? 0) : 0);
   }
   if (m === null) return null;
   m = Math.min(100, Math.max(0, m));
@@ -407,6 +421,7 @@ export const blankResult = (id: string, patch: Partial<Result> = {}): Result => 
   mark: null,
   coursework: null,
   exam: null,
+  examOf: null,
   grade: "",
   supp: false,
   ...patch,

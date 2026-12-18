@@ -10,6 +10,7 @@ import {
   failedResults,
   courseworkSoFar,
   defaultCoursework,
+  examMarkedOutOf,
   examOutOf,
   PART_KINDS,
   partScore,
@@ -31,7 +32,7 @@ import type { ClassBand, Coursework, GradeBand, GradeTerm, GradingPreset, Gradin
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
 import { needText, TargetCard, targetPlanFor } from "./targets";
-import { Badge, Button, Card, Checkbox, Field, Input, Modal, SectionTitle, Segmented, Select } from "./ui";
+import { Badge, Button, Card, Checkbox, Field, Input, Label, Modal, SectionTitle, Segmented, Select } from "./ui";
 
 /** 67 → "67", 67.25 → "67.3" */
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1));
@@ -372,7 +373,7 @@ function ResultRow({
   const g = result ? gradeOf(result, s) : null;
   const pass = g?.mark != null ? g.mark >= s.passMark : g ? (g.points ?? 1) > 0 : true;
   const cw = result && !g ? courseworkSoFar(result.coursework) : null;
-  const partial = cw ? `Coursework ${fmt(cw.score)}/${cw.outOf}` : result && !g && result.exam !== null ? `Exam ${fmt(result.exam)}/${examOutOf(result.coursework)}` : null;
+  const partial = cw ? `Coursework ${fmt(cw.score)}/${cw.outOf}` : result && !g && result.exam !== null ? `Exam ${fmt(result.exam)}/${fmt(examMarkedOutOf(result))}` : null;
   return (
     <li>
       <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-3 py-2.5 text-left", replaced && "opacity-55")}>
@@ -500,6 +501,7 @@ function ResultModal({
     name: result.name,
     mark: str(result.mark),
     exam: str(result.exam),
+    examOf: str(result.examOf),
     grade: result.grade || s.bands[0]?.grade || "",
     credits: str(result.credits),
     supp: result.supp,
@@ -512,11 +514,19 @@ function ResultModal({
   const examMax = Math.max(0, 100 - total);
   const mark = parse(f.mark);
   const exam = parse(f.exam);
+  // The paper's "out of" follows the exam's worth until it's changed (some papers are out of 70 whatever they're worth).
+  const examOfSet = f.examOf.trim() !== "";
+  const examOf = examOfSet ? parse(f.examOf) : examMax;
   const credits = parse(f.credits);
   const bad = (v: number | null, max: number) => v !== null && (!Number.isFinite(v) || v < 0 || v > max);
   const errors = {
     mark: mode === "mark" && bad(mark, 100) ? "0 to 100" : "",
-    exam: mode === "catexam" && bad(exam, examMax) ? `0 to ${fmt(examMax)}` : "",
+    exam:
+      mode === "catexam" && examMax > 0 && (examOf === null || !Number.isFinite(examOf) || examOf <= 0)
+        ? "needs an “out of”"
+        : mode === "catexam" && bad(exam, examOf ?? examMax)
+          ? `0 to ${fmt(examOf ?? examMax)}`
+          : "",
     split: mode === "catexam" && total > 100 ? "the coursework is worth more than 100" : "",
     cw: mode === "catexam" ? PART_KINDS.map((k) => cwErrors[k]).find(Boolean) ?? "" : "",
     credits: bad(credits, 60) || credits === 0 ? "1 to 60" : "",
@@ -531,6 +541,8 @@ function ResultModal({
     mark: mode === "mark" ? mark : null,
     coursework: mode === "catexam" ? cw : null,
     exam: mode === "catexam" && examMax > 0 ? exam : null,
+    // Kept once set, so "out of 70" survives the CATs' worth changing.
+    examOf: mode === "catexam" && examMax > 0 && examOfSet ? examOf : null,
     grade: mode === "grade" ? f.grade : "",
     credits,
     supp: f.supp,
@@ -725,11 +737,33 @@ function ResultModal({
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-2 items-end gap-3">
-              <Field label={`Exam (out of ${fmt(examMax)})`} hint={errors.exam && <span className="text-bad">{errors.exam}</span>}>
-                <Input inputMode="decimal" value={examMax > 0 ? f.exam : ""} disabled={examMax <= 0} onChange={(e) => set({ exam: e.target.value })} placeholder={examMax > 0 ? "not yet" : "no exam"} />
-              </Field>
-              <p className={cn("pb-2 text-xs", errors.split ? "text-bad" : "text-faint")}>{errors.split || splitText(cw)}</p>
+            <div>
+              <Label hint={errors.exam ? <span className="text-bad">{errors.exam}</span> : examMax > 0 ? `worth ${fmt(examMax)} of 100` : undefined}>Exam</Label>
+              {examMax > 0 ? (
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    <Input aria-label="Exam score" inputMode="decimal" value={f.exam} onChange={(e) => set({ exam: e.target.value })} placeholder="not yet" className="text-center" />
+                  </span>
+                  <span className="text-faint">/</span>
+                  <span className="w-16 shrink-0">
+                    <Input
+                      aria-label="Exam out of"
+                      inputMode="decimal"
+                      value={examOfSet ? f.examOf : fmt(examMax)}
+                      onChange={(e) => set({ examOf: e.target.value })}
+                      className="text-center"
+                    />
+                  </span>
+                </div>
+              ) : (
+                <p className="text-[13px] text-muted">No exam: the coursework is the whole 100.</p>
+              )}
+              <p className={cn("mt-1.5 text-xs", errors.split ? "text-bad" : "text-faint")}>
+                {errors.split ||
+                  (examMax > 0 && exam !== null && Number.isFinite(exam) && examOf && examOf !== examMax && !errors.exam
+                    ? `${fmt(exam)}/${fmt(examOf)} = ${fmt((exam / examOf) * 100)}% → ${fmt((exam / examOf) * examMax)} of ${fmt(examMax)}. `
+                    : "") + (errors.split ? "" : splitText(cw))}
+              </p>
             </div>
           </div>
         )}
