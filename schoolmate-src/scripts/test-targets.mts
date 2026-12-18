@@ -62,7 +62,7 @@ ok(near(p.units[0].need, 70), "this semester: past semesters don't count");
 
 const assign: Coursework = { cats: { weight: 20, marks: [{ score: 15, outOf: 20 }] }, assignments: { weight: 10, marks: [] }, practicals: null };
 p = plan(mean, [unit("a")], [res("a", { coursework: assign })], T(60));
-ok(p.units[0].examNeed === null && near(p.units[0].need, 60) && near(p.units[0].max, 95), "an assignment still to come: shows the total needed (60), no exam figure");
+ok(near(p.units[0].examNeed, 45) && p.units[0].assumesZero && near(p.units[0].max, 95), "an assignment still to come: exam 45/70 for now (the assignment as 0), flagged; at most 95");
 
 const fifty: Coursework = { cats: { weight: 30, marks: [{ score: 15, outOf: 30 }] }, assignments: { weight: 10, marks: [{ score: 10, outOf: 10 }] }, practicals: { weight: 10, marks: [{ score: 10, outOf: 10 }] } };
 p = plan(mean, [unit("a")], [res("a", { coursework: fifty, examOf: 70 })], T(80));

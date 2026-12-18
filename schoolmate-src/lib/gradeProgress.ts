@@ -1,4 +1,4 @@
-import { average, countedResults, currentRows, currentTerm, orderedTerms, scoreOf } from "./grades";
+import { average, countedResults, currentRows, currentTerm, gradeOf, orderedTerms, scoreOf } from "./grades";
 import type { Grades, GradingSystem, Semester, Unit } from "./types";
 
 /** One semester on the progress graph. */
@@ -76,4 +76,34 @@ export function progressDomain(points: ProgressPoint[], s: GradingSystem): { lo:
   const span = hi - lo;
   const step = mark ? (span > 60 ? 20 : 10) : span > 2 ? 1 : 0.5;
   return { lo, hi, step };
+}
+
+export interface Insights {
+  best: { code: string; name: string; score: number } | null;
+  worst: { code: string; name: string; score: number } | null;
+  /** Each grade (highest first) and how many units got it. */
+  gradeCounts: Record<string, number>;
+  /** Semester by semester (finished ones): up every time, down every time, or mixed. */
+  trend: "up" | "down" | "mixed" | null;
+  /** The last finished semester against the one before. */
+  lastChange: number | null;
+}
+
+/** Best and lowest unit, how many of each grade, and which way the semesters are going. */
+export function progressInsights(g: Grades, s: GradingSystem, points: ProgressPoint[]): Insights {
+  const graded = countedResults(g, s)
+    .map((r) => ({ r, v: scoreOf(r, s), grade: gradeOf(r, s)?.grade }))
+    .filter((x): x is { r: (typeof x)["r"]; v: number; grade: string } => x.v !== null && !!x.grade);
+  const pick = (better: (a: number, b: number) => boolean) =>
+    graded.reduce<(typeof graded)[number] | null>((m, x) => (!m || better(x.v, m.v) ? x : m), null);
+  const best = pick((a, b) => a > b);
+  const worst = pick((a, b) => a < b);
+  const gradeCounts: Record<string, number> = {};
+  for (const b of s.bands) gradeCounts[b.grade] = 0;
+  for (const x of graded) gradeCounts[x.grade] = (gradeCounts[x.grade] ?? 0) + 1;
+  const done = points.filter((p) => !p.partial);
+  const steps = done.slice(1).map((p, i) => p.value - done[i].value);
+  const trend = !steps.length ? null : steps.every((d) => d > 1e-9) ? "up" : steps.every((d) => d < -1e-9) ? "down" : "mixed";
+  const as = (x: (typeof graded)[number] | null) => (x ? { code: x.r.code, name: x.r.name, score: x.v } : null);
+  return { best: as(best), worst: as(worst), gradeCounts, trend, lastChange: steps.length ? steps[steps.length - 1] : null };
 }

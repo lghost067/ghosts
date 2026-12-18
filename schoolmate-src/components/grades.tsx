@@ -33,6 +33,7 @@ import type { ClassBand, Coursework, GradeBand, GradeTerm, GradingPreset, Gradin
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
 import { needText, TargetCard, targetPlanFor } from "./targets";
+import { examNeedsByGrade } from "@/lib/targets";
 import { ProgressCard } from "./ProgressChart";
 import { Badge, Button, Card, Checkbox, Field, Input, Label, Modal, SectionTitle, Segmented, Select } from "./ui";
 
@@ -448,13 +449,13 @@ function cwDraft(c: Coursework, s: GradingSystem): CwDraft {
   const one = (k: PartKind): PartDraft => {
     const p = c[k];
     const weight = p?.weight ?? fallback[k];
-    const marks = (p?.marks ?? []).map((m) => ({ key: uid(), score: String(m.score), outOf: String(m.outOf) }));
+    const marks = (p?.marks ?? []).map((m) => ({ key: uid(), score: m.score === null ? "" : String(m.score), outOf: String(m.outOf) }));
     return { on: !!p, weight: String(weight), marks: marks.length ? marks : [{ key: uid(), score: "", outOf: String(weight) }] };
   };
   return { cats: one("cats"), assignments: one("assignments"), practicals: one("practicals") };
 }
 
-/** The coursework a draft describes, and what's wrong with it. Empty score boxes are left out; a 0 counts. */
+/** The coursework a draft describes, and what's wrong with it. An empty box is a mark not out yet (0 for now); a 0 counts. */
 function readCw(d: CwDraft): { cw: Coursework; errors: Record<PartKind, string>; total: number } {
   const cw = { cats: null, assignments: null, practicals: null } as Coursework;
   const errors = { cats: "", assignments: "", practicals: "" };
@@ -468,9 +469,8 @@ function readCw(d: CwDraft): { cw: Coursework; errors: Record<PartKind, string>;
     for (const m of p.marks) {
       const score = parse(m.score);
       const outOf = parse(m.outOf);
-      if (score === null) continue;
       if (outOf === null || !Number.isFinite(outOf) || outOf <= 0) errors[k] ||= "each mark needs an “out of”";
-      else if (!Number.isFinite(score) || score < 0 || score > outOf) errors[k] ||= `a mark is more than its “out of”`;
+      else if (score !== null && (!Number.isFinite(score) || score < 0 || score > outOf)) errors[k] ||= `a mark is more than its “out of”`;
       else marks.push({ score, outOf });
     }
     total += weight ?? 0;
@@ -556,7 +556,17 @@ function ResultModal({
   const raw = ok ? gradeOf({ ...next, supp: false }, s)?.mark : null;
   const capped = !!preview && next.supp && s.capSupp && raw != null && raw > s.passMark;
   const soFar = mode === "catexam" ? courseworkSoFar(cw) : null;
-  const missing = mode === "catexam" ? PART_KINDS.filter((k) => cw[k] && cw[k]!.weight > 0 && !cw[k]!.marks.length) : [];
+  // What's not out yet: "CAT 2", "assignments"…
+  const stillToCome =
+    mode === "catexam"
+      ? PART_KINDS.flatMap((k) => {
+          const part = cw[k];
+          if (!part || part.weight <= 0) return [];
+          if (!part.marks.length) return [PART_LABEL[k].few.toLowerCase()];
+          return part.marks.flatMap((m, i) => (m.score === null ? [part.marks.length > 1 ? `${PART_LABEL[k].one} ${i + 1}` : PART_LABEL[k].one.toLowerCase()] : []));
+        })
+      : [];
+  const ladder = mode === "catexam" && ok && exam === null ? examNeedsByGrade(next, s) : null;
 
   const save = () => {
     if (!ok) return;
@@ -733,8 +743,10 @@ function ResultModal({
                       </Button>
                       <span className={cn("text-xs", cwErrors[tab] ? "text-bad" : "text-muted")}>
                         {cwErrors[tab] ||
-                          (pScore !== null
-                            ? `${cw[tab]!.marks.length > 1 ? "Average" : "That’s"} ${fmt((pScore / (cw[tab]!.weight || 1)) * 100)}% → ${fmt(pScore)} of ${fmt(cw[tab]!.weight)}`
+                          (pScore !== null && cw[tab]!.marks.some((m) => m.score !== null)
+                            ? cw[tab]!.marks.some((m) => m.score === null)
+                              ? `${fmt(pScore)} of ${fmt(cw[tab]!.weight)} so far (empty = not out yet, 0 for now)`
+                              : `${cw[tab]!.marks.length > 1 ? "Average" : "That’s"} ${fmt((pScore / (cw[tab]!.weight || 1)) * 100)}% → ${fmt(pScore)} of ${fmt(cw[tab]!.weight)}`
                             : "A 0 counts. Leave it empty if it’s not out yet.")}
                       </span>
                     </div>
@@ -801,14 +813,34 @@ function ResultModal({
               {s.basis === "points" && preview.points !== null && <span> · {preview.points} points</span>}
               {capped && <span className="text-warn"> · capped at the pass mark ({s.passMark}) for a supp</span>}
             </>
-          ) : mode === "catexam" && ok ? (
-            missing.length && (soFar || exam !== null) ? (
-              `Still to come: ${missing.map((k) => PART_LABEL[k].few.toLowerCase()).join(" and ")} (or set ${missing.length > 1 ? "them" : "it"} to N/A).`
-            ) : soFar ? (
-              `Coursework ${fmt(soFar.score)}/${fmt(soFar.outOf)} so far. Add the exam when it’s out.`
-            ) : null
+          ) : mode === "catexam" && ok && (soFar || exam !== null) ? (
+            <>
+              {soFar && `Coursework ${fmt(soFar.score)}/${fmt(soFar.outOf)} so far. `}
+              {stillToCome.length > 0 && `Still to come: ${stillToCome.join(", ")} (0 until it’s in). `}
+              {exam === null && "Add the exam when it’s out."}
+            </>
           ) : null}
         </p>
+        {ladder && soFar && (
+          <div className="rounded-lg bg-surface-2 px-3 py-2">
+            <p className="mb-1.5 text-xs text-muted">
+              Exam needed for each grade (out of {fmt(ladder[0]?.outOf ?? 0)}){stillToCome.length ? ", counting what’s not out yet as 0" : ""}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {ladder.map((x) => (
+                <span
+                  key={x.grade}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 text-[13px] tabular-nums",
+                    x.need > x.outOf ? "border-line text-faint line-through" : x.need <= 0 ? "border-ok/40 text-ok" : "border-line-strong text-fg"
+                  )}
+                >
+                  <span className="font-semibold">{x.grade}</span> {x.need <= 0 ? "✓" : x.need > x.outOf ? "—" : x.need}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>

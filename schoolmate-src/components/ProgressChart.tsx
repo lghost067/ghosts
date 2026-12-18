@@ -2,8 +2,8 @@
 
 import { LineChart } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { formatScore } from "@/lib/grades";
-import { progressDomain, progressSeries, type ProgressPoint } from "@/lib/gradeProgress";
+import { classOf, formatScore } from "@/lib/grades";
+import { progressDomain, progressInsights, progressSeries, type ProgressPoint } from "@/lib/gradeProgress";
 import { useData } from "@/lib/store";
 import type { GradingSystem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -91,6 +91,8 @@ export function ProgressCard({ s }: { s: GradingSystem }) {
 
       {view === "graph" ? <Chart points={points} s={s} /> : <ProgressTable points={points} s={s} />}
 
+      <InsightsRow s={s} points={points} />
+
       {goals.length > 0 && (
         <p className="mt-2 text-xs text-muted">
           🎯 Targets hit: <span className="font-medium text-fg">{hits}</span> of {goals.length} semester{goals.length === 1 ? "" : "s"}
@@ -98,6 +100,39 @@ export function ProgressCard({ s }: { s: GradingSystem }) {
         </p>
       )}
     </Card>
+  );
+}
+
+/** Which way it's going, best and lowest unit, and how many of each grade. */
+function InsightsRow({ s, points }: { s: GradingSystem; points: ProgressPoint[] }) {
+  const data = useData()!;
+  const ins = progressInsights(data.grades, s, points);
+  const show = (v: number) => (s.basis === "mark" ? String(Math.round(v * 10) / 10) : formatScore(v, s));
+  const trend =
+    ins.trend === "up"
+      ? "📈 Up every semester"
+      : ins.trend === "down"
+        ? "📉 Down every semester"
+        : ins.lastChange !== null
+          ? `${ins.lastChange >= 0 ? "▲" : "▼"} ${formatScore(Math.abs(ins.lastChange), s)} on the semester before`
+          : null;
+  return (
+    <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-xs text-muted">
+      {trend && <p className="font-medium text-fg">{trend}</p>}
+      {ins.best && ins.worst && ins.best.code !== ins.worst.code && (
+        <p>
+          Best: <span className="font-medium text-fg">{ins.best.code || ins.best.name}</span> ({show(ins.best.score)}) · Lowest:{" "}
+          <span className="font-medium text-fg">{ins.worst.code || ins.worst.name}</span> ({show(ins.worst.score)})
+        </p>
+      )}
+      <p className="flex flex-wrap gap-1.5">
+        {Object.entries(ins.gradeCounts).map(([grade, n]) => (
+          <span key={grade} className={cn("rounded-md border border-line px-1.5 py-0.5 tabular-nums", n ? "text-fg" : "text-faint")}>
+            <span className="font-semibold">{grade}</span> {n}
+          </span>
+        ))}
+      </p>
+    </div>
   );
 }
 
@@ -235,12 +270,14 @@ function Chart({ points, s }: { points: ProgressPoint[]; s: GradingSystem }) {
           )}
         </svg>
       )}
-      {p && active !== null && <Tooltip p={p} s={s} left={x(active)} width={width} />}
+      {p && active !== null && <Tooltip p={p} prev={active > 0 ? points[active - 1] : null} s={s} left={x(active)} width={width} />}
     </div>
   );
 }
 
-function Tooltip({ p, s, left, width }: { p: ProgressPoint; s: GradingSystem; left: number; width: number }) {
+function Tooltip({ p, prev, s, left, width }: { p: ProgressPoint; prev: ProgressPoint | null; s: GradingSystem; left: number; width: number }) {
+  const change = prev && !p.partial ? p.value - prev.value : null;
+  const cls = classOf(p.value, s);
   const w = 180;
   const l = Math.min(width - w, Math.max(0, left - w / 2));
   const what = s.basis === "mark" ? "Mean" : "GPA";
@@ -253,6 +290,12 @@ function Tooltip({ p, s, left, width }: { p: ProgressPoint; s: GradingSystem; le
       <p className="mb-1 truncate font-medium text-fg">{p.name}</p>
       <Row color="var(--series-1)" label={`${what}${p.partial ? " so far" : ""}`} value={formatScore(p.value, s)} />
       <Row color="var(--series-2)" label="Overall" value={formatScore(p.overall, s)} />
+      {change !== null && (
+        <p className="mt-1 text-muted">
+          {change >= 0 ? "▲" : "▼"} {formatScore(Math.abs(change), s)} on {prev!.short}
+        </p>
+      )}
+      {cls && <p className="text-muted">{shortClass(cls.label)} that semester</p>}
       {p.goal !== null && (
         <p className="mt-1 flex items-center justify-between gap-2 text-muted">
           <span>Target {s.basis === "mark" ? p.goal : formatScore(p.goal, s)}</span>

@@ -1,0 +1,593 @@
+{
+  "_notes": "Mock data for Schoolmate performance analysis + targets. Fictional student/uni. Same grading scheme as uni_marks in schoolmate_mock_grades.json. Snapshot date: 2026-12-18 (Y3S1 exams not yet sat).",
+  "university": {
+    "id": "uni_marks",
+    "name": "Kilimani University of Technology",
+    "system": "marks",
+    "grading_scheme": {
+      "components": {
+        "cat1": {
+          "max": 10
+        },
+        "cat2": {
+          "max": 10
+        },
+        "assignment": {
+          "max": 10
+        },
+        "exam": {
+          "max": 70
+        }
+      },
+      "grade_bands": [
+        {
+          "grade": "A",
+          "min": 70
+        },
+        {
+          "grade": "B",
+          "min": 60
+        },
+        {
+          "grade": "C",
+          "min": 50
+        },
+        {
+          "grade": "D",
+          "min": 40
+        },
+        {
+          "grade": "E",
+          "min": 0,
+          "fail": true
+        }
+      ],
+      "supplementary_policy": {
+        "cap": 40,
+        "note": "A passed supp is recorded as 40 regardless of supp score"
+      },
+      "pending_vs_missed": "null with the component listed in pending = not yet held; null without it = missed (counts as 0)",
+      "classification_basis": "credit-weighted mean of all units across the degree"
+    }
+  },
+  "student": {
+    "id": "stu_005",
+    "name": "Faith Njeri",
+    "programme": "BSc Computer Science",
+    "admitted": "2024-09",
+    "current_term": "Y3S1",
+    "goals": {
+      "minimum": "Second Class Honours (Upper)",
+      "stretch": "First Class Honours",
+      "semester_target_mean": 65
+    }
+  },
+  "semesters": [
+    {
+      "term": "Y1S1",
+      "academic_year": "2024/2025",
+      "semester": 1,
+      "status": "completed",
+      "units": [
+        {
+          "code": "CSC 111",
+          "name": "Discrete Structures",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 5,
+          "assignment": 7,
+          "exam": 30
+        },
+        {
+          "code": "CSC 112",
+          "name": "Programming Methodologies",
+          "credit_units": 4,
+          "category": "Programming",
+          "cat1": 7,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 40
+        },
+        {
+          "code": "CSC 113",
+          "name": "Computer Organisation & Architecture",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 5,
+          "cat2": 4,
+          "assignment": 6,
+          "exam": 22,
+          "supplementary": {
+            "sat": "2025-05",
+            "supp_exam_out_of_100": 58,
+            "note": "Original total 37 (E). Passed supp; result capped at 40."
+          }
+        },
+        {
+          "code": "SPH 114",
+          "name": "Electronics",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 6,
+          "exam": 32
+        },
+        {
+          "code": "HCS 115",
+          "name": "Communication Skills",
+          "credit_units": 2,
+          "category": "General",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 40
+        }
+      ]
+    },
+    {
+      "term": "Y1S2",
+      "academic_year": "2024/2025",
+      "semester": 2,
+      "status": "completed",
+      "units": [
+        {
+          "code": "SMA 121",
+          "name": "Calculus I",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 33
+        },
+        {
+          "code": "CSC 122",
+          "name": "Object Oriented Programming",
+          "credit_units": 4,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 42
+        },
+        {
+          "code": "CSC 123",
+          "name": "Digital Logic",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 6,
+          "cat2": 5,
+          "assignment": 7,
+          "exam": 34
+        },
+        {
+          "code": "STA 124",
+          "name": "Introduction to Statistics",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 5,
+          "cat2": 6,
+          "assignment": 6,
+          "exam": 30
+        },
+        {
+          "code": "CSC 125",
+          "name": "Introduction to Web Development",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": 45
+        }
+      ]
+    },
+    {
+      "term": "Y2S1",
+      "academic_year": "2025/2026",
+      "semester": 1,
+      "status": "completed",
+      "units": [
+        {
+          "code": "CSC 211",
+          "name": "Data Structures & Algorithms",
+          "credit_units": 4,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 41
+        },
+        {
+          "code": "SMA 212",
+          "name": "Linear Algebra",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 7,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 38
+        },
+        {
+          "code": "CSC 213",
+          "name": "Database Systems",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": 46
+        },
+        {
+          "code": "CSC 214",
+          "name": "Operating Systems",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 37
+        },
+        {
+          "code": "STA 215",
+          "name": "Probability & Statistics",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 7,
+          "assignment": 7,
+          "exam": 36
+        }
+      ]
+    },
+    {
+      "term": "Y2S2",
+      "academic_year": "2025/2026",
+      "semester": 2,
+      "status": "completed",
+      "units": [
+        {
+          "code": "CSC 221",
+          "name": "Software Engineering",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 9,
+          "assignment": 9,
+          "exam": 47
+        },
+        {
+          "code": "CSC 222",
+          "name": "Computer Networks",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 42
+        },
+        {
+          "code": "CSC 223",
+          "name": "Theory of Computation",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 35
+        },
+        {
+          "code": "CSC 224",
+          "name": "Object Oriented Analysis & Design",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 44
+        },
+        {
+          "code": "CSC 225",
+          "name": "Mobile Application Development",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 9,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": 48
+        }
+      ]
+    },
+    {
+      "term": "Y3S1",
+      "academic_year": "2026/2027",
+      "semester": 1,
+      "status": "in_progress",
+      "units": [
+        {
+          "code": "CSC 311",
+          "name": "Artificial Intelligence",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": null,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "CSC 312",
+          "name": "Compiler Construction",
+          "credit_units": 3,
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 5,
+          "assignment": 6,
+          "exam": null,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "CSC 313",
+          "name": "Human Computer Interaction",
+          "credit_units": 3,
+          "category": "Programming",
+          "cat1": 9,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": null,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "CSC 314",
+          "name": "Distributed Systems",
+          "credit_units": 3,
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": null,
+          "assignment": 8,
+          "exam": null,
+          "pending": [
+            "cat2",
+            "exam"
+          ]
+        },
+        {
+          "code": "CSC 315",
+          "name": "Research Methods",
+          "credit_units": 2,
+          "category": "General",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": null,
+          "pending": [
+            "exam"
+          ]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "per_unit": {
+      "CSC 111": {
+        "total": 48,
+        "final_mark": 48,
+        "grade": "D"
+      },
+      "CSC 112": {
+        "total": 62,
+        "final_mark": 62,
+        "grade": "B"
+      },
+      "CSC 113": {
+        "total": 37,
+        "final_mark": 40,
+        "grade": "D"
+      },
+      "SPH 114": {
+        "total": 50,
+        "final_mark": 50,
+        "grade": "C"
+      },
+      "HCS 115": {
+        "total": 63,
+        "final_mark": 63,
+        "grade": "B"
+      },
+      "SMA 121": {
+        "total": 52,
+        "final_mark": 52,
+        "grade": "C"
+      },
+      "CSC 122": {
+        "total": 65,
+        "final_mark": 65,
+        "grade": "B"
+      },
+      "CSC 123": {
+        "total": 52,
+        "final_mark": 52,
+        "grade": "C"
+      },
+      "STA 124": {
+        "total": 47,
+        "final_mark": 47,
+        "grade": "D"
+      },
+      "CSC 125": {
+        "total": 70,
+        "final_mark": 70,
+        "grade": "A"
+      },
+      "CSC 211": {
+        "total": 64,
+        "final_mark": 64,
+        "grade": "B"
+      },
+      "SMA 212": {
+        "total": 58,
+        "final_mark": 58,
+        "grade": "C"
+      },
+      "CSC 213": {
+        "total": 71,
+        "final_mark": 71,
+        "grade": "A"
+      },
+      "CSC 214": {
+        "total": 57,
+        "final_mark": 57,
+        "grade": "C"
+      },
+      "STA 215": {
+        "total": 56,
+        "final_mark": 56,
+        "grade": "C"
+      },
+      "CSC 221": {
+        "total": 73,
+        "final_mark": 73,
+        "grade": "A"
+      },
+      "CSC 222": {
+        "total": 64,
+        "final_mark": 64,
+        "grade": "B"
+      },
+      "CSC 223": {
+        "total": 54,
+        "final_mark": 54,
+        "grade": "C"
+      },
+      "CSC 224": {
+        "total": 68,
+        "final_mark": 68,
+        "grade": "B"
+      },
+      "CSC 225": {
+        "total": 74,
+        "final_mark": 74,
+        "grade": "A"
+      }
+    },
+    "per_semester": {
+      "Y1S1": {
+        "credit_units": 15,
+        "simple_mean": 52.6,
+        "weighted_mean": 52.53,
+        "change_from_previous": null,
+        "classification_if_final": "Second Class Honours (Lower)"
+      },
+      "Y1S2": {
+        "credit_units": 16,
+        "simple_mean": 57.2,
+        "weighted_mean": 57.69,
+        "change_from_previous": 5.16,
+        "classification_if_final": "Second Class Honours (Lower)"
+      },
+      "Y2S1": {
+        "credit_units": 16,
+        "simple_mean": 61.2,
+        "weighted_mean": 61.38,
+        "change_from_previous": 3.69,
+        "classification_if_final": "Second Class Honours (Upper)"
+      },
+      "Y2S2": {
+        "credit_units": 15,
+        "simple_mean": 66.6,
+        "weighted_mean": 66.6,
+        "change_from_previous": 5.22,
+        "classification_if_final": "Second Class Honours (Upper)"
+      }
+    },
+    "cumulative_after_each_semester": {
+      "Y1S1": {
+        "credit_units": 15,
+        "weighted_mean": 52.53
+      },
+      "Y1S2": {
+        "credit_units": 31,
+        "weighted_mean": 55.19
+      },
+      "Y2S1": {
+        "credit_units": 47,
+        "weighted_mean": 57.3
+      },
+      "Y2S2": {
+        "credit_units": 62,
+        "weighted_mean": 59.55
+      }
+    },
+    "by_category": {
+      "Programming": 67.85,
+      "General": 63.0,
+      "Systems": 52.6,
+      "Maths & Theory": 52.5
+    },
+    "current_standing": {
+      "completed_credit_units": 62,
+      "cumulative_weighted_mean": 59.55,
+      "current_classification": "Second Class Honours (Lower)",
+      "best_unit": {
+        "code": "CSC 225",
+        "mark": 74
+      },
+      "worst_unit": {
+        "code": "CSC 113",
+        "mark": 40
+      },
+      "grade_counts": {
+        "A": 4,
+        "B": 6,
+        "C": 7,
+        "D": 3,
+        "E": 0
+      },
+      "trend": "improving every semester"
+    },
+    "targets": {
+      "assumed_degree_total_credit_units": 128,
+      "remaining_credit_units_incl_current_semester": 66,
+      "required_mean_in_remaining_units": {
+        "Second Class Honours (Upper) (60)": 60.42,
+        "First Class Honours (70)": 79.82
+      },
+      "Y3S1_exam_targets_out_of_70": {
+        "CSC 311": {
+          "coursework_so_far": 23,
+          "exam_needed_for_B_60": 37,
+          "exam_needed_for_A_70": 47
+        },
+        "CSC 312": {
+          "coursework_so_far": 17,
+          "exam_needed_for_B_60": 43,
+          "exam_needed_for_A_70": 53
+        },
+        "CSC 313": {
+          "coursework_so_far": 26,
+          "exam_needed_for_B_60": 34,
+          "exam_needed_for_A_70": 44
+        },
+        "CSC 314": {
+          "coursework_so_far": 15,
+          "note": "CAT2 still pending (not missed) so exam targets assume CAT2 = 0 until entered",
+          "exam_needed_for_B_60": 45,
+          "exam_needed_for_A_70": 55
+        },
+        "CSC 315": {
+          "coursework_so_far": 24,
+          "exam_needed_for_B_60": 36,
+          "exam_needed_for_A_70": 46
+        }
+      }
+    }
+  }
+}

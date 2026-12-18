@@ -193,9 +193,9 @@ export interface GradingSystem {
 
 export type PartKind = "cats" | "assignments" | "practicals";
 
-/** One CAT, assignment or practical: a score out of something. 0 counts (done, got nothing). */
+/** One CAT, assignment or practical: a score out of something. 0 counts (done, got nothing); null = not out yet. */
 export interface ScoreMark {
-  score: number;
+  score: number | null;
   outOf: number;
 }
 
@@ -252,6 +252,8 @@ export interface Grades {
   system: GradingSystem | null;
   /** null = no target set. */
   target?: Target | null;
+  /** Credits (or units) in the whole degree, so an overall target counts the semesters still to come. */
+  degreeCredits?: number | null;
   /** Oldest first. */
   terms: GradeTerm[];
 }

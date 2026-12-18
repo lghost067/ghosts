@@ -124,7 +124,7 @@ function normalizePart(raw: unknown): CourseworkPart | null {
     weight: weightOrNull(p.weight) ?? 0,
     marks: (Array.isArray(p.marks) ? p.marks : [])
       .map((m) => ({ score: num(m?.score), outOf: num(m?.outOf) }))
-      .filter((m): m is { score: number; outOf: number } => m.score !== null && m.outOf !== null && m.outOf > 0),
+      .filter((m): m is { score: number | null; outOf: number } => m.outOf !== null && m.outOf > 0),
   };
 }
 
@@ -176,6 +176,7 @@ export function normalizeGrades(raw: unknown): Grades {
     ...(r as object),
     system,
     target: normalizeTarget(r.target),
+    degreeCredits: (num(r.degreeCredits) ?? 0) > 0 ? num(r.degreeCredits) : null,
     terms: (Array.isArray(r.terms) ? r.terms : [])
       .filter((t): t is GradeTerm => !!t && typeof t === "object" && !!t.id)
       .map((t) => ({
@@ -216,8 +217,26 @@ export function examPoints(r: Pick<Result, "coursework" | "exam" | "examOf">): n
 /** A part's marks towards the 100: the average of its marks (as fractions) times its weight. null = no marks yet. */
 export function partScore(p: CourseworkPart): number | null {
   if (!p.marks.length) return null;
-  const avg = p.marks.reduce((sum, m) => sum + m.score / m.outOf, 0) / p.marks.length;
+  // A mark that isn't out yet counts as 0 until it's in (the safe side).
+  const avg = p.marks.reduce((sum, m) => sum + (m.score ?? 0) / m.outOf, 0) / p.marks.length;
   return avg * p.weight;
+}
+
+/** The most a part can still give: marks not out yet at full marks. A part with no marks at all: its whole worth. */
+export function partMax(p: CourseworkPart): number {
+  if (!p.marks.length) return p.weight;
+  return (p.marks.reduce((sum, m) => sum + (m.score === null ? 1 : m.score / m.outOf), 0) / p.marks.length) * p.weight;
+}
+
+/** Marks typed in (not counting ones still to come). */
+export const enteredMarks = (p: CourseworkPart) => p.marks.filter((m) => m.score !== null).length;
+/** Every mark is in. */
+export const partDone = (p: CourseworkPart) => p.marks.length > 0 && p.marks.every((m) => m.score !== null);
+
+/** The most the coursework can still reach. */
+export function courseworkMax(c: Coursework | null): number {
+  if (!c) return 0;
+  return PART_KINDS.reduce((sum, k) => sum + (c[k] && c[k]!.weight > 0 ? partMax(c[k]!) : 0), 0);
 }
 
 /** Coursework so far: what's in (out of how much). null = nothing in yet. */
@@ -229,12 +248,9 @@ export function courseworkSoFar(c: Coursework | null): { score: number; outOf: n
   for (const k of PART_KINDS) {
     const p = c[k];
     if (!p || p.weight <= 0) continue;
-    const v = partScore(p);
-    if (v === null) {
-      complete = false;
-      continue;
-    }
-    score += v;
+    if (!partDone(p)) complete = false;
+    if (!enteredMarks(p)) continue;
+    score += partScore(p)!;
     outOf += p.weight;
   }
   return outOf > 0 ? { score, outOf, complete } : null;

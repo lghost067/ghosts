@@ -257,8 +257,11 @@ export function removeTerm(id: string) {
   setGrades((g) => ({ terms: g.terms.filter((t) => t.id !== id) }));
 }
 
-/** Set (or remove) the target. A semester target is also kept on this semester, so the graph can say if you hit it. */
-export function setTarget(target: Target | null) {
+/**
+ * Set (or remove) the target. A semester target is also kept on this semester, so the graph can say if
+ * you hit it. `degreeCredits` (overall targets): the degree's size; undefined = leave as is.
+ */
+export function setTarget(target: Target | null, degreeCredits?: number | null) {
   update((d) => {
     let terms = d.grades.terms;
     if (d.semester && (!target || target.scope === "semester")) {
@@ -267,7 +270,7 @@ export function setTarget(target: Target | null) {
       if (t) terms = terms.map((x) => (x.id === t.id ? { ...x, goal } : x));
       else if (target) terms = [...terms, newCurrentTerm(uid(), d.semester, target)];
     }
-    return { grades: { ...d.grades, target, terms } };
+    return { grades: { ...d.grades, target, terms, ...(degreeCredits !== undefined ? { degreeCredits } : {}) } };
   });
 }
 

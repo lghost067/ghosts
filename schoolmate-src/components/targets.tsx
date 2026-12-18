@@ -4,7 +4,7 @@ import { Check, Target as TargetIcon } from "lucide-react";
 import { useState } from "react";
 import { setTarget } from "@/lib/actions";
 import { bandFor, formatScore } from "@/lib/grades";
-import { ceilMark, planTarget, targetLabel, type TargetPlan, type UnitNeed } from "@/lib/targets";
+import { ceilMark, LATER, planTarget, targetLabel, type TargetPlan, type UnitNeed } from "@/lib/targets";
 import { useData } from "@/lib/store";
 import type { AppData, GradingSystem, Target } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,9 @@ const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function needText(u: UnitNeed, s: GradingSystem): string {
   const grade = s.basis === "points" ? bandFor(u.need, s)?.grade : null;
   if (u.covered) return "covered ✓";
-  if (u.examNeed !== null && u.examShare !== null) return `exam ${ceilMark(u.examNeed)}/${fmtNum(u.examOf ?? u.examShare)}${grade ? ` (${grade})` : ""}`;
+  if (u.key === LATER) return grade ? `${grade} · ${ceilMark(u.need)}+ average` : `${ceilMark(u.need)} average`;
+  if (u.examNeed !== null && u.examShare !== null)
+    return `exam ${ceilMark(u.examNeed)}/${fmtNum(u.examOf ?? u.examShare)}${u.assumesZero ? "*" : ""}${grade ? ` (${grade})` : ""}`;
   return grade ? `${grade} · ${ceilMark(u.need)}+` : `${ceilMark(u.need)} total`;
 }
 
@@ -86,7 +88,9 @@ export function TargetCard({ s, plan }: { s: GradingSystem; plan: TargetPlan | n
     default:
       headline =
         s.basis === "mark" && plan.level !== null && plan.units.every((u) => !u.atMax && !u.covered)
-          ? `Aim for ${ceilMark(plan.level)} in each unit left`
+          ? plan.units.some((u) => u.key === LATER)
+            ? `Aim for ${ceilMark(plan.level)} in every unit from here on`
+            : `Aim for ${ceilMark(plan.level)} in each unit left`
           : `What the ${left} unit${left === 1 ? "" : "s"} left need`;
       detail = plan.units.some((u) => u.atMax) ? "Some units can’t get there even with full marks, so the others pick up the slack." : null;
   }
@@ -114,14 +118,25 @@ export function TargetCard({ s, plan }: { s: GradingSystem; plan: TargetPlan | n
           {plan.units.map((u) => (
             <li key={u.key} className="flex items-center gap-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate">
-                <span className="mr-1.5 font-mono text-[12px] text-faint">{u.code}</span>
-                {u.name !== u.code && u.name}
+                {u.key === LATER ? (
+                  <span className="text-muted">
+                    Later semesters <span className="text-faint">· {fmtNum(u.weight)} credits</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="mr-1.5 font-mono text-[12px] text-faint">{u.code}</span>
+                    {u.name !== u.code && u.name}
+                  </>
+                )}
               </span>
               {u.atMax && plan.state === "plan" && <Badge className="bg-warn/12 text-warn">max</Badge>}
               <span className={cn("shrink-0 font-medium tabular-nums", u.covered ? "text-ok" : "text-fg")}>{needText(u, s)}</span>
             </li>
           ))}
         </ul>
+      )}
+      {(plan.state === "plan" || plan.state === "out-of-reach") && plan.units.some((u) => u.assumesZero) && (
+        <p className="mt-1 text-xs text-faint">* counts coursework that isn’t out yet as 0, so it drops once that’s in.</p>
       )}
       {plan.state === "out-of-reach" && fallback && (
         <Button variant="outline" size="sm" className="mt-3" onClick={() => setTarget({ ...t, value: fallback.min })}>
@@ -142,11 +157,14 @@ function TargetModal({ s, initial, onClose }: { s: GradingSystem; initial: Targe
   const [value, setValue] = useState(initial ? String(initial.value) : String(s.classes[0]?.min ?? (s.basis === "mark" ? 70 : 3.5)));
   const [custom, setCustom] = useState(initial ? !isClass(initial.value) : !s.classes.length);
   const v = Number(value.replace(",", "."));
-  const ok = value.trim() !== "" && Number.isFinite(v) && v > 0 && v <= top;
+  const [degree, setDegree] = useState(data.grades.degreeCredits ? String(data.grades.degreeCredits) : "");
+  const d = degree.trim() === "" ? null : Number(degree.replace(",", "."));
+  const degreeOk = d === null || (Number.isFinite(d) && d > 0 && d <= 1000);
+  const ok = value.trim() !== "" && Number.isFinite(v) && v > 0 && v <= top && degreeOk;
 
   const save = () => {
     if (!ok) return;
-    setTarget({ value: v, scope });
+    setTarget({ value: v, scope }, scope === "overall" ? d : undefined);
     onClose();
   };
 
@@ -227,6 +245,12 @@ function TargetModal({ s, initial, onClose }: { s: GradingSystem; initial: Targe
         {custom && (
           <Field label={s.basis === "mark" ? "Mean mark" : `GPA (out of ${top})`} hint={!ok && value.trim() ? <span className="text-bad">{`above 0, up to ${top}`}</span> : undefined}>
             <Input autoFocus inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder={s.basis === "mark" ? "e.g. 65" : "e.g. 3.5"} />
+          </Field>
+        )}
+        {scope === "overall" && (
+          <Field label="Credits in your whole degree" hint={!degreeOk ? <span className="text-bad">a number above 0</span> : "optional"}>
+            <Input inputMode="decimal" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="e.g. 128 (or number of units)" />
+            <span className="mt-1.5 block text-xs text-faint">So the semesters still to come share the need too, not just this one.</span>
           </Field>
         )}
         <p className="text-xs leading-relaxed text-faint">
