@@ -3,6 +3,7 @@
 import { addMonths } from "date-fns";
 import { CalendarRange, Check, GraduationCap, Sparkles, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
+import { ProfileGradesCard } from "@/components/grades";
 import { PageHeader } from "@/components/PageHeader";
 import { ProfileAvatar } from "@/components/profile";
 import { ProgressRing } from "@/components/ProgressRing";
@@ -71,6 +72,8 @@ function ProfileEditor({ p }: { p: Profile }) {
       </Card>
 
       <CourseProgressCard p={p} />
+
+      <ProfileGradesCard />
 
       <Card className="space-y-4 p-5">
         <SectionTitle icon={<UserRound size={14} />}>About you</SectionTitle>

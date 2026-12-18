@@ -1,0 +1,280 @@
+import type { ClassBand, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, Result, Semester, Unit } from "./types";
+
+/*
+ * Grades: one engine for every grading system. A system is just a few settings:
+ * - what gets averaged ("mark": a mean mark out of 100, or "points": a GPA),
+ * - grade bands (from which mark each grade starts, and its points),
+ * - classes on the final average (First Class from 70, or from a GPA),
+ * - the pass mark and the CAT/exam split.
+ * Presets are ready-made settings. Changing any of them makes the system "custom".
+ */
+
+export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = {
+  mean: {
+    preset: "mean",
+    basis: "mark",
+    scaleMax: 100,
+    bands: [
+      { grade: "A", min: 70, points: null },
+      { grade: "B", min: 60, points: null },
+      { grade: "C", min: 50, points: null },
+      { grade: "D", min: 40, points: null },
+      { grade: "E", min: 0, points: null },
+    ],
+    classes: [
+      { label: "First Class Honours", min: 70 },
+      { label: "Second Class Honours (Upper Division)", min: 60 },
+      { label: "Second Class Honours (Lower Division)", min: 50 },
+      { label: "Pass", min: 40 },
+    ],
+    passMark: 40,
+    catOutOf: 30,
+    capSupp: true,
+  },
+  gpa4: {
+    preset: "gpa4",
+    basis: "points",
+    scaleMax: 4,
+    // Example cut-offs: unis differ, so the setup screen asks people to check theirs.
+    bands: [
+      { grade: "A", min: 75, points: 4 },
+      { grade: "A-", min: 70, points: 3.7 },
+      { grade: "B+", min: 65, points: 3.3 },
+      { grade: "B", min: 60, points: 3 },
+      { grade: "B-", min: 55, points: 2.7 },
+      { grade: "C+", min: 50, points: 2.3 },
+      { grade: "C", min: 45, points: 2 },
+      { grade: "C-", min: 40, points: 1.7 },
+      { grade: "D", min: 35, points: 1 },
+      { grade: "F", min: 0, points: 0 },
+    ],
+    // Classes on a GPA differ a lot between unis: no guesses, people add theirs.
+    classes: [],
+    passMark: 40,
+    catOutOf: 30,
+    capSupp: false,
+  },
+};
+
+export const PRESET_INFO: Record<GradingPreset, { title: string; blurb: string }> = {
+  mean: { title: "Mean mark", blurb: "Most public unis. A from 70, B 60, C 50, D 40. First Class from a 70 average." },
+  gpa4: { title: "GPA out of 4", blurb: "Letter grades with points (A = 4.0, B+ = 3.3…), like many private unis." },
+  custom: { title: "Something else", blurb: "Your own grades, points and classes: GPA out of 5, Distinction/Credit/Pass…" },
+};
+
+export const EMPTY_GRADES: Grades = { system: null, terms: [] };
+
+const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export function sortBands(bands: GradeBand[]): GradeBand[] {
+  return [...bands].sort((a, b) => b.min - a.min);
+}
+export function sortClasses(classes: ClassBand[]): ClassBand[] {
+  return [...classes].sort((a, b) => b.min - a.min);
+}
+
+function normalizeSystem(raw: unknown): GradingSystem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<GradingSystem>;
+  const basis = r.basis === "points" ? "points" : "mark";
+  const bands = (Array.isArray(r.bands) ? r.bands : [])
+    .map((b) => ({ grade: str(b?.grade), min: num(b?.min) ?? 0, points: num(b?.points) }))
+    .filter((b) => b.grade);
+  if (!bands.length) return null;
+  return {
+    ...(r as object),
+    preset: r.preset === "mean" || r.preset === "gpa4" ? r.preset : "custom",
+    basis,
+    scaleMax: num(r.scaleMax) ?? (basis === "points" ? 4 : 100),
+    bands: sortBands(bands),
+    classes: sortClasses((Array.isArray(r.classes) ? r.classes : []).map((c) => ({ label: str(c?.label), min: num(c?.min) ?? 0 })).filter((c) => c.label)),
+    passMark: num(r.passMark) ?? 40,
+    catOutOf: Math.min(100, Math.max(0, num(r.catOutOf) ?? 30)),
+    capSupp: !!r.capSupp,
+  };
+}
+
+function normalizeResult(raw: unknown): Result | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<Result>;
+  if (!r.id) return null;
+  return {
+    ...(r as object),
+    id: str(r.id),
+    unitId: r.unitId ? str(r.unitId) : null,
+    code: str(r.code),
+    name: str(r.name),
+    credits: num(r.credits),
+    mark: num(r.mark),
+    cat: num(r.cat),
+    exam: num(r.exam),
+    grade: str(r.grade),
+    supp: !!r.supp,
+  };
+}
+
+export function normalizeGrades(raw: unknown): Grades {
+  if (!raw || typeof raw !== "object") return EMPTY_GRADES;
+  const r = raw as Partial<Grades>;
+  return {
+    ...(r as object),
+    system: normalizeSystem(r.system),
+    terms: (Array.isArray(r.terms) ? r.terms : [])
+      .filter((t): t is GradeTerm => !!t && typeof t === "object" && !!t.id)
+      .map((t) => ({
+        ...t,
+        name: str(t.name),
+        semesterStart: t.semesterStart ? str(t.semesterStart) : undefined,
+        results: (Array.isArray(t.results) ? t.results : []).map(normalizeResult).filter((x): x is Result => !!x),
+      })),
+  };
+}
+
+/* ------------------------------------------------------------------ maths */
+
+/** The unit's final mark out of 100: the mark typed in, else CAT + exam (both needed). Supps can be capped. */
+export function finalMark(r: Result, s: GradingSystem): number | null {
+  let m = r.mark;
+  if (m === null && r.cat !== null && r.exam !== null) m = r.cat + r.exam;
+  if (m === null) return null;
+  m = Math.min(100, Math.max(0, m));
+  if (r.supp && s.capSupp) m = Math.min(m, s.passMark);
+  return m;
+}
+
+export function bandFor(mark: number, s: GradingSystem): GradeBand | null {
+  return s.bands.find((b) => mark >= b.min - 1e-9) ?? s.bands[s.bands.length - 1] ?? null;
+}
+
+/** The grade (from the mark, or the letter picked when there's no mark) and its points. */
+export function gradeOf(r: Result, s: GradingSystem): { grade: string; points: number | null; mark: number | null } | null {
+  const mark = finalMark(r, s);
+  if (mark !== null) {
+    const b = bandFor(mark, s);
+    return b ? { grade: b.grade, points: b.points, mark } : null;
+  }
+  const picked = r.grade ? s.bands.find((b) => b.grade === r.grade) : null;
+  return picked ? { grade: picked.grade, points: picked.points, mark: null } : null;
+}
+
+/** The number each graded unit adds to the average: its mark, or its grade points. */
+export function scoreOf(r: Result, s: GradingSystem): number | null {
+  const g = gradeOf(r, s);
+  if (!g) return null;
+  return s.basis === "mark" ? g.mark : g.points;
+}
+
+export interface Average {
+  value: number | null;
+  graded: number;
+  /** Units with no mark yet. */
+  pending: number;
+}
+
+/** Credit-weighted average. Units without credits count as 1 each, unless others in the list have credits (then the typical credit). */
+export function average(results: Result[], s: GradingSystem): Average {
+  const withCredits = results.map((r) => r.credits).filter((c): c is number => c !== null && c > 0);
+  const fallback = withCredits.length ? median(withCredits) : 1;
+  let sum = 0;
+  let weight = 0;
+  let graded = 0;
+  let pending = 0;
+  for (const r of results) {
+    const v = scoreOf(r, s);
+    if (v === null) {
+      pending++;
+      continue;
+    }
+    const w = r.credits && r.credits > 0 ? r.credits : fallback;
+    sum += v * w;
+    weight += w;
+    graded++;
+  }
+  return { value: weight ? sum / weight : null, graded, pending };
+}
+
+function median(xs: number[]) {
+  const a = [...xs].sort((x, y) => x - y);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+export function classOf(value: number, s: GradingSystem): ClassBand | null {
+  return s.classes.find((c) => value >= c.min - 1e-9) ?? null;
+}
+
+/** The next class up and how far away it is (in marks or GPA points). */
+export function nextClass(value: number, s: GradingSystem): { cls: ClassBand; gap: number } | null {
+  const above = s.classes.filter((c) => c.min > value + 1e-9);
+  if (!above.length) return null;
+  const cls = above[above.length - 1];
+  return { cls, gap: cls.min - value };
+}
+
+export function formatScore(v: number, s: GradingSystem): string {
+  return s.basis === "mark" ? (Math.round(v * 10) / 10).toFixed(1) : (Math.round(v * 100) / 100).toFixed(2);
+}
+
+/** "out of 100" / "out of 4.0" style label. */
+export function scaleLabel(s: GradingSystem): string {
+  return s.basis === "mark" ? "mean mark" : `GPA out of ${s.scaleMax % 1 ? s.scaleMax : s.scaleMax.toFixed(1)}`;
+}
+
+/* ------------------------------------------------------------------ terms */
+
+/**
+ * The term holding this semester's results: linked by the semester's start date, or (if the start
+ * date was edited) by holding results for this semester's units.
+ */
+export function currentTerm(g: Grades, semester: Semester | null, units: Unit[]): GradeTerm | null {
+  if (!semester) return null;
+  const ids = new Set(units.map((u) => u.id));
+  return (
+    g.terms.find((t) => t.semesterStart === semester.startDate) ??
+    g.terms.find((t) => t.semesterStart && t.results.some((r) => r.unitId && ids.has(r.unitId))) ??
+    null
+  );
+}
+
+/** This semester's rows: one per current unit (with its result if any), then results for units since deleted. */
+export function currentRows(term: GradeTerm | null, units: Unit[]): { unit: Unit | null; result: Result | null }[] {
+  const results = term?.results ?? [];
+  const rows: { unit: Unit | null; result: Result | null }[] = units.map((u) => ({ unit: u, result: results.find((r) => r.unitId === u.id) ?? null }));
+  for (const r of results) if (!r.unitId || !units.some((u) => u.id === r.unitId)) rows.push({ unit: null, result: r });
+  return rows;
+}
+
+export function allResults(g: Grades): Result[] {
+  return g.terms.flatMap((t) => t.results);
+}
+
+export const blankResult = (id: string, patch: Partial<Result> = {}): Result => ({
+  id,
+  unitId: null,
+  code: "",
+  name: "",
+  credits: null,
+  mark: null,
+  cat: null,
+  exam: null,
+  grade: "",
+  supp: false,
+  ...patch,
+});
+
+/** Same settings as a preset? Then it's still that preset. */
+export function matchPreset(s: GradingSystem): GradingSystem {
+  const strip = (x: GradingSystem) =>
+    JSON.stringify([
+      x.basis,
+      x.scaleMax,
+      sortBands(x.bands).map((b) => [b.grade, b.min, b.points]),
+      sortClasses(x.classes).map((c) => [c.label, c.min]),
+      x.passMark,
+      x.catOutOf,
+      x.capSupp,
+    ]);
+  for (const [k, p] of Object.entries(PRESETS)) if (strip(p) === strip(s)) return { ...s, preset: k as GradingPreset };
+  return { ...s, preset: "custom" };
+}

@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "pages": "node scripts/deploy-pages.mjs",
     "test:import": "tsx scripts/test-import.mts",
-    "test:exams": "tsx scripts/test-exams.mts"
+    "test:exams": "tsx scripts/test-exams.mts",
+    "test:grades": "tsx scripts/test-grades.mts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

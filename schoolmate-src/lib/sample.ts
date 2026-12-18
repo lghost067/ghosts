@@ -1,6 +1,7 @@
 import { addDays, addWeeks } from "date-fns";
 import type { AppData, Break, ClassException, DayIndex, ExtraClass, SchoolEvent, Settings, Slot, SlotKind, Unit } from "./types";
 import { toISODate, uid, weekStart } from "./utils";
+import { EMPTY_GRADES } from "./grades";
 
 export const DEFAULT_SETTINGS: Settings = { threshold: 80, countMode: "weeks", theme: "dark" };
 
@@ -18,6 +19,7 @@ export function emptyData(settings: Settings = DEFAULT_SETTINGS): AppData {
     events: [],
     settings,
     profile: null,
+    grades: EMPTY_GRADES,
   };
 }
 
@@ -179,6 +181,7 @@ export function sampleData(now = new Date()): AppData {
     events,
     settings: DEFAULT_SETTINGS,
     profile: null,
+    grades: EMPTY_GRADES,
   };
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { absenceKey, type Occurrence } from "./schedule";
-import type { Absence, Break, ClassException, ExtraClass, Profile, SchoolEvent, Slot, Unit } from "./types";
+import type { Absence, Break, ClassException, ExtraClass, Grades, GradingSystem, Profile, Result, SchoolEvent, Slot, Unit } from "./types";
+import { currentTerm, EMPTY_GRADES, matchPreset, sortBands, sortClasses } from "./grades";
 import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
 import { toISODate, uid } from "./utils";
@@ -187,4 +188,70 @@ export function importExams(list: ImportedExam[]) {
     return { events };
   });
   return { added, updated };
+}
+
+/* ---------------- grades (no account needed) */
+
+function setGrades(fn: (g: Grades) => Partial<Grades>) {
+  update((d) => ({ grades: { ...d.grades, ...fn(d.grades) } }));
+}
+
+export function setGradingSystem(system: GradingSystem | null) {
+  setGrades(() => ({ system: system ? matchPreset({ ...system, bands: sortBands(system.bands), classes: sortClasses(system.classes) }) : null }));
+}
+
+/**
+ * Save one unit's result. `termId` "current" means this semester: its term is made on the first mark
+ * (named after the semester, linked by its start date).
+ */
+export function saveResult(termId: string, result: Result) {
+  update((d) => {
+    let terms = d.grades.terms;
+    let id = termId;
+    if (termId === "current") {
+      if (!d.semester) return {};
+      const t = currentTerm(d.grades, d.semester, d.units);
+      if (t) {
+        id = t.id;
+        // Keep the link if the semester's start date was edited.
+        if (t.semesterStart !== d.semester.startDate) terms = terms.map((x) => (x.id === t.id ? { ...x, semesterStart: d.semester!.startDate } : x));
+      } else {
+        id = uid();
+        terms = [...terms, { id, name: d.semester.name || "This semester", semesterStart: d.semester.startDate, results: [] }];
+      }
+    }
+    return {
+      grades: {
+        ...d.grades,
+        terms: terms.map((t) =>
+          t.id !== id
+            ? t
+            : { ...t, results: t.results.some((r) => r.id === result.id) ? t.results.map((r) => (r.id === result.id ? result : r)) : [...t.results, result] }
+        ),
+      },
+    };
+  });
+}
+
+export function removeResult(termId: string, resultId: string) {
+  setGrades((g) => ({ terms: g.terms.map((t) => (t.id === termId ? { ...t, results: t.results.filter((r) => r.id !== resultId) } : t)) }));
+}
+
+/** A past semester typed in by hand. Returns its id. */
+export function addTerm(name: string): string {
+  const id = uid();
+  setGrades((g) => ({ terms: [...g.terms, { id, name, results: [] }] }));
+  return id;
+}
+
+export function renameTerm(id: string, name: string) {
+  setGrades((g) => ({ terms: g.terms.map((t) => (t.id === id ? { ...t, name } : t)) }));
+}
+
+export function removeTerm(id: string) {
+  setGrades((g) => ({ terms: g.terms.filter((t) => t.id !== id) }));
+}
+
+export function removeAllGrades() {
+  update(() => ({ grades: EMPTY_GRADES }));
 }

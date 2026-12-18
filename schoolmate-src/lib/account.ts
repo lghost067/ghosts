@@ -160,7 +160,7 @@ function summarize(d: AppData, at: number | null): DataSummary {
 
 /** Sample data and a blank semester are safe to replace without asking. */
 function hasRealData(d: AppData) {
-  return !d.isSample && (d.units.length > 0 || d.events.length > 0 || d.absences.length > 0 || !!d.semester);
+  return (!d.isSample && (d.units.length > 0 || d.events.length > 0 || d.absences.length > 0 || !!d.semester)) || d.grades.terms.some((t) => t.results.length > 0);
 }
 
 function toUser(u: User): AccountUser {
@@ -204,9 +204,11 @@ export function friendlyError(e: unknown): string {
  */
 function fromCloud(json: string): AppData {
   const raw = JSON.parse(json) as Record<string, unknown>;
-  const data = normalize(raw);
-  if ("breaks" in raw && "exceptions" in raw && "extras" in raw) return data;
+  const parsed = normalize(raw);
   const local = getData();
+  // Saved by a version from before grades: keep this device's grades.
+  const data = "grades" in raw ? parsed : { ...parsed, grades: local.grades };
+  if ("breaks" in raw && "exceptions" in raw && "extras" in raw) return data;
   const slotById = new Map(local.timetable.map((t) => [t.id, t]));
   const eventById = new Map(local.events.map((e) => [e.id, e]));
   const absById = new Map(local.absences.map((a) => [a.id, a]));

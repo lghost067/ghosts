@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, GraduationCap, Home, Plus, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Award, CalendarDays, GraduationCap, Home, Plus, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/", label: "Today", icon: Home },
   { href: "/attendance", label: "Skips", icon: ShieldCheck },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/grades", label: "Grades", icon: Award },
   { href: "/setup", label: "Setup", icon: SlidersHorizontal },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -131,7 +132,7 @@ function BottomNav() {
   const isActive = useActive();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-      <div className="mx-auto grid max-w-md grid-cols-5">
+      <div className="mx-auto grid max-w-md grid-cols-6">
         {NAV.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}

@@ -145,6 +145,72 @@ export interface Profile {
   termSystem: TermSystem;
 }
 
+/** One grade: from which mark it starts, and (GPA systems) its points. */
+export interface GradeBand {
+  grade: string;
+  min: number;
+  points: number | null;
+}
+
+/** A degree class / honours level on the final average (a mean mark or a GPA). */
+export interface ClassBand {
+  label: string;
+  min: number;
+}
+
+export type GradingPreset = "mean" | "gpa4" | "custom";
+
+export interface GradingSystem {
+  preset: GradingPreset;
+  /** What gets averaged: marks out of 100 (mean mark) or grade points (GPA). */
+  basis: "mark" | "points";
+  /** Top of the GPA scale (4 or 5). 100 for marks. */
+  scaleMax: number;
+  /** Highest first. */
+  bands: GradeBand[];
+  /** Highest first. Can be empty. */
+  classes: ClassBand[];
+  passMark: number;
+  /** CAT is out of this, the exam out of the rest (30 → CAT /30 + exam /70). */
+  catOutOf: number;
+  /** A supplementary exam's mark is capped at the pass mark. */
+  capSupp: boolean;
+}
+
+/** One unit's result. Code and name are copied in so it survives the unit being deleted (new semester). */
+export interface Result {
+  id: string;
+  /** The current semester's unit it belongs to (null for typed-in past units). */
+  unitId: string | null;
+  code: string;
+  name: string;
+  /** Credit hours / credit factor. null = counts the same as the others. */
+  credits: number | null;
+  /** Final mark out of 100, if typed in directly. */
+  mark: number | null;
+  /** CAT out of `catOutOf` and exam out of the rest: the mark is their sum when `mark` is empty. */
+  cat: number | null;
+  exam: number | null;
+  /** A grade picked instead of a mark ("" = none). Used only when there's no mark. */
+  grade: string;
+  supp: boolean;
+}
+
+/** A semester's (or trimester's) results. */
+export interface GradeTerm {
+  id: string;
+  name: string;
+  /** Links the term to the semester set up in the app (its start date). Missing for typed-in past terms. */
+  semesterStart?: string;
+  results: Result[];
+}
+
+export interface Grades {
+  system: GradingSystem | null;
+  /** Oldest first. */
+  terms: GradeTerm[];
+}
+
 export interface AppData {
   version: 1;
   isSample: boolean;
@@ -159,4 +225,6 @@ export interface AppData {
   settings: Settings;
   /** null = no profile (the default: profiles are optional). */
   profile: Profile | null;
+  /** Marks and the grading system. Like the profile, they outlive a semester. */
+  grades: Grades;
 }
