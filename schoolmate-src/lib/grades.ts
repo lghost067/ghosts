@@ -1,4 +1,4 @@
-import type { ClassBand, Coursework, CourseworkPart, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, PartKind, Result, Semester, TermFlag, Unit } from "./types";
+import type { ClassBand, Coursework, CourseworkPart, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, PartKind, Result, Semester, Target, TermFlag, Unit } from "./types";
 
 /*
  * Grades: one engine for every grading system. A system is just a few settings:
@@ -71,7 +71,7 @@ export const PRESET_INFO: Record<GradingPreset, { title: string; blurb: string }
   custom: { title: "Something else", blurb: "Your own grades, points and classes: GPA out of 5, Distinction/Credit/Pass…" },
 };
 
-export const EMPTY_GRADES: Grades = { system: null, terms: [] };
+export const EMPTY_GRADES: Grades = { system: null, target: null, terms: [] };
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -160,6 +160,13 @@ function normalizeResult(raw: unknown, s: GradingSystem | null): Result | null {
   };
 }
 
+function normalizeTarget(raw: unknown): Target | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Partial<Target>;
+  const value = num(t.value);
+  return value === null || value < 0 ? null : { value, scope: t.scope === "overall" ? "overall" : "semester" };
+}
+
 export function normalizeGrades(raw: unknown): Grades {
   if (!raw || typeof raw !== "object") return EMPTY_GRADES;
   const r = raw as Partial<Grades>;
@@ -167,6 +174,7 @@ export function normalizeGrades(raw: unknown): Grades {
   return {
     ...(r as object),
     system,
+    target: normalizeTarget(r.target),
     terms: (Array.isArray(r.terms) ? r.terms : [])
       .filter((t): t is GradeTerm => !!t && typeof t === "object" && !!t.id)
       .map((t) => ({

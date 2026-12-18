@@ -238,8 +238,16 @@ export interface GradeTerm {
   results: Result[];
 }
 
+/** "First Class this semester": the average (mean mark or GPA) to reach. */
+export interface Target {
+  value: number;
+  scope: "semester" | "overall";
+}
+
 export interface Grades {
   system: GradingSystem | null;
+  /** null = no target set. */
+  target?: Target | null;
   /** Oldest first. */
   terms: GradeTerm[];
 }

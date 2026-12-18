@@ -13,7 +13,7 @@
     "pages": "node scripts/deploy-pages.mjs",
     "test:import": "tsx scripts/test-import.mts",
     "test:exams": "tsx scripts/test-exams.mts",
-    "test:grades": "tsx scripts/test-grades.mts && tsx scripts/test-grades-mock.mts"
+    "test:grades": "tsx scripts/test-grades.mts && tsx scripts/test-grades-mock.mts && tsx scripts/test-targets.mts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

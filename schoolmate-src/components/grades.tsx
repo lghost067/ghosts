@@ -30,6 +30,7 @@ import { useData } from "@/lib/store";
 import type { ClassBand, Coursework, GradeBand, GradeTerm, GradingPreset, GradingSystem, PartKind, Result, TermFlag, Unit } from "@/lib/types";
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
+import { needText, TargetCard, targetPlanFor } from "./targets";
 import { Badge, Button, Card, Checkbox, Field, Input, Modal, SectionTitle, Segmented, Select } from "./ui";
 
 /** 67 → "67", 67.25 → "67.3" */
@@ -45,11 +46,15 @@ export function GradesPage() {
   if (!s) return <PickSystem />;
   const term = currentTerm(data.grades, data.semester, data.units);
   const replaced = replacedIds(data.grades, s);
+  const plan = targetPlanFor(data);
+  // What each unit left needs for the target, keyed like the plan (result id, or "unit:<id>").
+  const needs = new Map((plan?.state === "plan" ? plan.units : []).map((u) => [u.key, needText(u, s)]));
   const past = data.grades.terms.filter((t) => t.id !== term?.id);
   return (
     <div className="space-y-5">
       <Summary s={s} />
-      {data.semester && <CurrentTermCard s={s} term={term} units={data.units} name={data.semester.name} replaced={replaced} />}
+      <TargetCard s={s} plan={plan} />
+      {data.semester && <CurrentTermCard s={s} term={term} units={data.units} name={data.semester.name} replaced={replaced} needs={needs} />}
       <PastTerms s={s} terms={past} replaced={replaced} />
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <button type="button" onClick={() => setEditingSystem(true)} className="flex min-w-0 items-center gap-3 text-left">
@@ -202,7 +207,21 @@ function TermAverage({ s, results }: { s: GradingSystem; results: Result[] }) {
   );
 }
 
-function CurrentTermCard({ s, term, units, name, replaced }: { s: GradingSystem; term: GradeTerm | null; units: Unit[]; name: string; replaced: Set<string> }) {
+function CurrentTermCard({
+  s,
+  term,
+  units,
+  name,
+  replaced,
+  needs,
+}: {
+  s: GradingSystem;
+  term: GradeTerm | null;
+  units: Unit[];
+  name: string;
+  replaced: Set<string>;
+  needs: Map<string, string>;
+}) {
   const [editing, setEditing] = useState<{ result: Result; unit: Unit | null } | null>(null);
   const rows = currentRows(term, units);
   return (
@@ -230,6 +249,7 @@ function CurrentTermCard({ s, term, units, name, replaced }: { s: GradingSystem;
               result={result}
               gone={!unit}
               replaced={!!result && replaced.has(result.id)}
+              need={needs.get(result?.id ?? `unit:${unit?.id}`)}
               onClick={() => setEditing({ unit, result: result ?? blankResult(uid(), { unitId: unit!.id, code: unit!.code, name: unit!.name }) })}
             />
           ))}
@@ -334,6 +354,7 @@ function ResultRow({
   result,
   gone,
   replaced,
+  need,
   onClick,
 }: {
   s: GradingSystem;
@@ -344,6 +365,8 @@ function ResultRow({
   gone?: boolean;
   /** A later supp/retake replaced this attempt in the overall average. */
   replaced?: boolean;
+  /** What the target needs from this unit ("exam 47/70"). */
+  need?: string;
   onClick: () => void;
 }) {
   const g = result ? gradeOf(result, s) : null;
@@ -383,7 +406,10 @@ function ResultRow({
             </Badge>
           </span>
         ) : (
-          <span className="text-xs text-faint">{partial ?? "Add mark"}</span>
+          <span className="flex flex-col items-end text-xs">
+            <span className="text-faint">{partial ?? "Add mark"}</span>
+            {need && <span className="font-medium text-accent">🎯 {need}</span>}
+          </span>
         )}
       </button>
     </li>

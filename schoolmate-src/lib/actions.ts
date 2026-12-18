@@ -1,7 +1,7 @@
 "use client";
 
 import { absenceKey, type Occurrence } from "./schedule";
-import type { Absence, Break, ClassException, ExtraClass, Grades, GradingSystem, Profile, Result, SchoolEvent, Slot, Unit } from "./types";
+import type { Absence, Break, ClassException, ExtraClass, Grades, GradingSystem, Profile, Result, SchoolEvent, Slot, Target, Unit } from "./types";
 import { currentTerm, EMPTY_GRADES, matchPreset, sortBands, sortClasses } from "./grades";
 import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
@@ -250,6 +250,10 @@ export function renameTerm(id: string, name: string) {
 
 export function removeTerm(id: string) {
   setGrades((g) => ({ terms: g.terms.filter((t) => t.id !== id) }));
+}
+
+export function setTarget(target: Target | null) {
+  setGrades(() => ({ target }));
 }
 
 export function removeAllGrades() {
