@@ -120,7 +120,10 @@ export function TargetCard({ s, plan }: { s: GradingSystem; plan: TargetPlan | n
               <span className="min-w-0 flex-1 truncate">
                 {u.key === LATER ? (
                   <span className="text-muted">
-                    Later semesters <span className="text-faint">· {fmtNum(u.weight)} credits</span>
+                    Later semesters{" "}
+                    <span className="text-faint">
+                      · {fmtNum(u.weight)} {data.grades.terms.some((t) => t.results.some((r) => r.credits)) ? "credits" : "units"}
+                    </span>
                   </span>
                 ) : (
                   <>
@@ -248,8 +251,11 @@ function TargetModal({ s, initial, onClose }: { s: GradingSystem; initial: Targe
           </Field>
         )}
         {scope === "overall" && (
-          <Field label="Credits in your whole degree" hint={!degreeOk ? <span className="text-bad">a number above 0</span> : "optional"}>
-            <Input inputMode="decimal" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="e.g. 128 (or number of units)" />
+          <Field
+            label={data.grades.terms.some((t) => t.results.some((r) => r.credits)) ? "Credits in your whole degree" : "Units in your whole degree"}
+            hint={!degreeOk ? <span className="text-bad">a number above 0</span> : "optional"}
+          >
+            <Input inputMode="decimal" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="e.g. 51" />
             <span className="mt-1.5 block text-xs text-faint">So the semesters still to come share the need too, not just this one.</span>
           </Field>
         )}

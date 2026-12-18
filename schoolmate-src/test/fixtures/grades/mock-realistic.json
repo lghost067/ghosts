@@ -1,0 +1,725 @@
+{
+  "_notes": "Realistic Kenyan public-uni style mock for Schoolmate. Fictional student and uni. No credit hours: every unit counts equally. Snapshot 2026-12-18, Y3S1 exams not sat yet.",
+  "university": {
+    "id": "uni_public_ke",
+    "name": "Mlima University",
+    "system": "marks",
+    "credits_used": false,
+    "grading_scheme": {
+      "components": {
+        "cat1": {
+          "max": 10
+        },
+        "cat2": {
+          "max": 10
+        },
+        "assignment": {
+          "max": 10
+        },
+        "exam": {
+          "max": 70
+        }
+      },
+      "grade_bands": [
+        {
+          "grade": "A",
+          "min": 70
+        },
+        {
+          "grade": "B",
+          "min": 60
+        },
+        {
+          "grade": "C",
+          "min": 50
+        },
+        {
+          "grade": "D",
+          "min": 40
+        },
+        {
+          "grade": "E",
+          "min": 0,
+          "fail": true
+        }
+      ],
+      "supp": {
+        "cap": 40,
+        "app_field": "supp_retake = true"
+      },
+      "special": {
+        "cap": null,
+        "app_field": "supp_retake = false, special = true",
+        "note": "Missed exam for a valid reason; counts at full mark"
+      },
+      "pending_vs_missed": "null + listed in pending = not held yet; null otherwise = missed (0)",
+      "classification_basis": "mean of all units across the degree, every semester counted equally",
+      "_not_modelled": "Some unis weight later years more or only count certain years. Not used here."
+    }
+  },
+  "student": {
+    "id": "stu_006",
+    "name": "Kevin Ochieng",
+    "programme": "BSc Computer Science",
+    "admitted": "2024-09",
+    "current_term": "Y3S1",
+    "goals": {
+      "minimum": "Second Class Honours (Upper)",
+      "stretch": "First Class Honours"
+    }
+  },
+  "semesters": [
+    {
+      "term": "Y1S1",
+      "academic_year": "2024/2025",
+      "exam_period": "2024-12",
+      "status": "completed",
+      "units": [
+        {
+          "code": "SCS 101",
+          "name": "Introduction to Computer Science",
+          "category": "Programming",
+          "cat1": 7,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 32,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 103",
+          "name": "Discrete Structures",
+          "category": "Maths & Theory",
+          "cat1": 5,
+          "cat2": 5,
+          "assignment": 6,
+          "exam": 27,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 105",
+          "name": "Programming Methodologies",
+          "category": "Programming",
+          "cat1": 7,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 38,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 107",
+          "name": "Electronics",
+          "category": "Systems",
+          "cat1": 5,
+          "cat2": 4,
+          "assignment": 6,
+          "exam": 24,
+          "supp_retake": true,
+          "supp": {
+            "sat": "2025-06",
+            "supp_exam_out_of_100": 55,
+            "note": "Failed with 39 (E). Passed supp; capped at 40."
+          }
+        },
+        {
+          "code": "SMA 101",
+          "name": "Calculus I",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 5,
+          "assignment": 6,
+          "exam": 30,
+          "supp_retake": false
+        },
+        {
+          "code": "HCS 101",
+          "name": "Communication Skills",
+          "category": "Common unit",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 40,
+          "supp_retake": false
+        },
+        {
+          "code": "UCU 101",
+          "name": "HIV/AIDS Awareness",
+          "category": "Common unit",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 9,
+          "exam": 42,
+          "supp_retake": false
+        }
+      ]
+    },
+    {
+      "term": "Y1S2",
+      "academic_year": "2024/2025",
+      "exam_period": "2025-04",
+      "status": "completed",
+      "units": [
+        {
+          "code": "SCS 102",
+          "name": "Computer Organisation & Architecture",
+          "category": "Systems",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 33,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 104",
+          "name": "Object Oriented Programming",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 41,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 106",
+          "name": "Digital Logic",
+          "category": "Systems",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 6,
+          "exam": 31,
+          "supp_retake": false
+        },
+        {
+          "code": "SMA 102",
+          "name": "Calculus II",
+          "category": "Maths & Theory",
+          "cat1": 5,
+          "cat2": 6,
+          "assignment": 5,
+          "exam": 29,
+          "supp_retake": false
+        },
+        {
+          "code": "STA 102",
+          "name": "Introduction to Probability & Statistics",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 33,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 108",
+          "name": "Introduction to Web Development",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 9,
+          "assignment": 9,
+          "exam": 45,
+          "supp_retake": false
+        },
+        {
+          "code": "UCU 102",
+          "name": "Entrepreneurship Skills",
+          "category": "Common unit",
+          "cat1": 7,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 40,
+          "supp_retake": false
+        }
+      ]
+    },
+    {
+      "term": "Y2S1",
+      "academic_year": "2025/2026",
+      "exam_period": "2025-12",
+      "status": "completed",
+      "units": [
+        {
+          "code": "SCS 201",
+          "name": "Data Structures & Algorithms",
+          "category": "Programming",
+          "cat1": 7,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 40,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 203",
+          "name": "Database Systems",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": 44,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 205",
+          "name": "Operating Systems",
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 36,
+          "supp_retake": false
+        },
+        {
+          "code": "SMA 201",
+          "name": "Linear Algebra",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 7,
+          "assignment": 6,
+          "exam": 39,
+          "supp_retake": false,
+          "special": true,
+          "special_exam": {
+            "sat": "2026-05",
+            "reason": "Sick during main exam (medical cert)",
+            "note": "Special, NOT a supp: counts at full mark, no cap."
+          }
+        },
+        {
+          "code": "SCS 207",
+          "name": "Computer Networks I",
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 40,
+          "supp_retake": false
+        },
+        {
+          "code": "STA 201",
+          "name": "Statistics for Computing",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 34,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 209",
+          "name": "Systems Analysis & Design",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 43,
+          "supp_retake": false
+        }
+      ]
+    },
+    {
+      "term": "Y2S2",
+      "academic_year": "2025/2026",
+      "exam_period": "2026-04",
+      "status": "completed",
+      "units": [
+        {
+          "code": "SCS 202",
+          "name": "Software Engineering",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 9,
+          "assignment": 9,
+          "exam": 46,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 204",
+          "name": "Theory of Computation",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 6,
+          "assignment": 7,
+          "exam": 35,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 206",
+          "name": "Mobile Application Development",
+          "category": "Programming",
+          "cat1": 9,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": 48,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 208",
+          "name": "Computer Networks II",
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": 41,
+          "supp_retake": false
+        },
+        {
+          "code": "SCS 210",
+          "name": "Object Oriented Analysis & Design",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": 44,
+          "supp_retake": false
+        },
+        {
+          "code": "SMA 202",
+          "name": "Numerical Methods",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 7,
+          "assignment": 6,
+          "exam": 36,
+          "supp_retake": false
+        }
+      ]
+    },
+    {
+      "term": "Y3S1",
+      "academic_year": "2026/2027",
+      "exam_period": "2027-01",
+      "status": "in_progress",
+      "units": [
+        {
+          "code": "SCS 301",
+          "name": "Artificial Intelligence",
+          "category": "Programming",
+          "cat1": 8,
+          "cat2": 7,
+          "assignment": 8,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "SCS 303",
+          "name": "Compiler Construction",
+          "category": "Maths & Theory",
+          "cat1": 6,
+          "cat2": 5,
+          "assignment": 6,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "SCS 305",
+          "name": "Human Computer Interaction",
+          "category": "Programming",
+          "cat1": 9,
+          "cat2": 8,
+          "assignment": 9,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "SCS 307",
+          "name": "Distributed Systems",
+          "category": "Systems",
+          "cat1": 7,
+          "cat2": null,
+          "assignment": 8,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "cat2",
+            "exam"
+          ]
+        },
+        {
+          "code": "SCS 309",
+          "name": "Research Methods",
+          "category": "Common unit",
+          "cat1": 8,
+          "cat2": 8,
+          "assignment": 8,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "exam"
+          ]
+        },
+        {
+          "code": "SCS 311",
+          "name": "Computer Graphics",
+          "category": "Programming",
+          "cat1": 7,
+          "cat2": 7,
+          "assignment": 7,
+          "exam": null,
+          "supp_retake": false,
+          "pending": [
+            "exam"
+          ]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "per_unit": {
+      "SCS 101": {
+        "original_total": 52,
+        "final_mark": 52,
+        "grade": "C"
+      },
+      "SCS 103": {
+        "original_total": 43,
+        "final_mark": 43,
+        "grade": "D"
+      },
+      "SCS 105": {
+        "original_total": 61,
+        "final_mark": 61,
+        "grade": "B"
+      },
+      "SCS 107": {
+        "original_total": 39,
+        "final_mark": 40,
+        "grade": "D",
+        "note": "supp - capped at 40"
+      },
+      "SMA 101": {
+        "original_total": 47,
+        "final_mark": 47,
+        "grade": "D"
+      },
+      "HCS 101": {
+        "original_total": 64,
+        "final_mark": 64,
+        "grade": "B"
+      },
+      "UCU 101": {
+        "original_total": 66,
+        "final_mark": 66,
+        "grade": "B"
+      },
+      "SCS 102": {
+        "original_total": 52,
+        "final_mark": 52,
+        "grade": "C"
+      },
+      "SCS 104": {
+        "original_total": 64,
+        "final_mark": 64,
+        "grade": "B"
+      },
+      "SCS 106": {
+        "original_total": 49,
+        "final_mark": 49,
+        "grade": "D"
+      },
+      "SMA 102": {
+        "original_total": 45,
+        "final_mark": 45,
+        "grade": "D"
+      },
+      "STA 102": {
+        "original_total": 52,
+        "final_mark": 52,
+        "grade": "C"
+      },
+      "SCS 108": {
+        "original_total": 71,
+        "final_mark": 71,
+        "grade": "A"
+      },
+      "UCU 102": {
+        "original_total": 63,
+        "final_mark": 63,
+        "grade": "B"
+      },
+      "SCS 201": {
+        "original_total": 63,
+        "final_mark": 63,
+        "grade": "B"
+      },
+      "SCS 203": {
+        "original_total": 69,
+        "final_mark": 69,
+        "grade": "B"
+      },
+      "SCS 205": {
+        "original_total": 56,
+        "final_mark": 56,
+        "grade": "C"
+      },
+      "SMA 201": {
+        "original_total": 58,
+        "final_mark": 58,
+        "grade": "C",
+        "note": "special exam - full mark"
+      },
+      "SCS 207": {
+        "original_total": 62,
+        "final_mark": 62,
+        "grade": "B"
+      },
+      "STA 201": {
+        "original_total": 53,
+        "final_mark": 53,
+        "grade": "C"
+      },
+      "SCS 209": {
+        "original_total": 67,
+        "final_mark": 67,
+        "grade": "B"
+      },
+      "SCS 202": {
+        "original_total": 72,
+        "final_mark": 72,
+        "grade": "A"
+      },
+      "SCS 204": {
+        "original_total": 54,
+        "final_mark": 54,
+        "grade": "C"
+      },
+      "SCS 206": {
+        "original_total": 74,
+        "final_mark": 74,
+        "grade": "A"
+      },
+      "SCS 208": {
+        "original_total": 63,
+        "final_mark": 63,
+        "grade": "B"
+      },
+      "SCS 210": {
+        "original_total": 68,
+        "final_mark": 68,
+        "grade": "B"
+      },
+      "SMA 202": {
+        "original_total": 55,
+        "final_mark": 55,
+        "grade": "C"
+      }
+    },
+    "per_semester": {
+      "Y1S1": {
+        "units": 7,
+        "mean": 53.29,
+        "change_from_previous": null
+      },
+      "Y1S2": {
+        "units": 7,
+        "mean": 56.57,
+        "change_from_previous": 3.28
+      },
+      "Y2S1": {
+        "units": 7,
+        "mean": 61.14,
+        "change_from_previous": 4.57
+      },
+      "Y2S2": {
+        "units": 6,
+        "mean": 64.33,
+        "change_from_previous": 3.19
+      }
+    },
+    "cumulative_after_each_semester": {
+      "Y1S1": {
+        "units": 7,
+        "mean": 53.29
+      },
+      "Y1S2": {
+        "units": 14,
+        "mean": 54.93
+      },
+      "Y2S1": {
+        "units": 21,
+        "mean": 57.0
+      },
+      "Y2S2": {
+        "units": 27,
+        "mean": 58.63
+      }
+    },
+    "by_category": {
+      "Programming": 66.1,
+      "Common unit": 64.33,
+      "Systems": 53.67,
+      "Maths & Theory": 50.88
+    },
+    "current_standing": {
+      "units_completed": 27,
+      "mean_of_all_units": 58.63,
+      "mean_of_semester_means": 58.83,
+      "_which_mean": "Use mean_of_all_units (every unit equal). Mean of semester means differs because semesters have different unit counts - classic bug.",
+      "classification": "Second Class Honours (Lower)",
+      "best_unit": {
+        "code": "SCS 206",
+        "mark": 74
+      },
+      "worst_unit": {
+        "code": "SCS 107",
+        "mark": 40
+      },
+      "grade_counts": {
+        "A": 3,
+        "B": 11,
+        "C": 8,
+        "D": 5,
+        "E": 0
+      },
+      "supps": 1,
+      "specials": 1
+    },
+    "targets": {
+      "assumed_units_remaining_incl_current": 24,
+      "assumed_total_units_in_degree": 51,
+      "required_mean_in_remaining_units": {
+        "Second Class Honours (Upper) (60)": 61.54,
+        "First Class Honours (70)": 82.79
+      },
+      "Y3S1_exam_targets_out_of_70": {
+        "SCS 301": {
+          "coursework_so_far": 23,
+          "exam_needed_for_B_60": 37,
+          "exam_needed_for_A_70": 47
+        },
+        "SCS 303": {
+          "coursework_so_far": 17,
+          "exam_needed_for_B_60": 43,
+          "exam_needed_for_A_70": 53
+        },
+        "SCS 305": {
+          "coursework_so_far": 26,
+          "exam_needed_for_B_60": 34,
+          "exam_needed_for_A_70": 44
+        },
+        "SCS 307": {
+          "coursework_so_far": 15,
+          "exam_needed_for_B_60": 45,
+          "exam_needed_for_A_70": 55,
+          "note": "CAT2 not held yet (pending, not missed); targets will drop once it is entered"
+        },
+        "SCS 309": {
+          "coursework_so_far": 24,
+          "exam_needed_for_B_60": 36,
+          "exam_needed_for_A_70": 46
+        },
+        "SCS 311": {
+          "coursework_so_far": 21,
+          "exam_needed_for_B_60": 39,
+          "exam_needed_for_A_70": 49
+        }
+      }
+    }
+  }
+}

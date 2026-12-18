@@ -35,7 +35,7 @@ npm run typecheck         # tsc --noEmit
 npm run lint
 npm run test:import       # timetable reader: 14 fixtures must read exactly right
 npm run test:exams        # exam timetable reader: 10 made-up fixtures (.xls/.xlsx/.pdf/.docx), 6 of them messy
-npm run test:grades       # grade maths + both mocks in test/fixtures/grades (every expected value must match), targets, progress
+npm run test:grades       # grade maths + the 3 mocks in test/fixtures/grades (every expected value must match), targets, progress
 npm run test:import -- some.pdf                       # also print what any file produces
 npx tsx scripts/test-import.mts --save test/fixtures/x.pdf   # record answers for a new fixture (then CHECK them)
 npm run pages             # production build → copies to ../schoolmate (then commit + push to deploy)
