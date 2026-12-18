@@ -36,6 +36,7 @@ npm run typecheck         # tsc --noEmit
 npm run lint
 npm run test:import       # timetable reader: 14 fixtures must read exactly right
 npm run test:exams        # exam timetable reader: 10 made-up fixtures (.xls/.xlsx/.pdf/.docx), 6 of them messy
+npm run test:attendance   # skip maths: a CAT/exam taking its unit's class slot, both counting modes, skips on taken classes
 npm run test:study        # study planner engine (draft, Flex, shifting, stats, streak) + the Kevin study mock (every expected value)
 npm run test:grades       # grade maths + the 3 mocks in test/fixtures/grades (every expected value must match), targets, progress
 npm run test:import -- some.pdf                       # also print what any file produces
@@ -58,7 +59,8 @@ node scripts/e2e/kevin.cjs        # prints PASS/FAIL lines; screenshots go to $O
 `grades` (basics), `coursework` (tabs, exam out of 70), `targets`, `progress` (graph), `mockgrades` (Brian/Daniel),
 `faith` and `kevin` (the 3rd-year mocks typed in unit by unit), `examimport` + `exams` (exam timetable flow,
 fake clock), `study` (draft, Flex for a CAT, tick/streak, skip/swap, Gym, drag + resize on a phone, drag to another
-day on desktop, Today card; the semester is built around today), `kevin-study` (the study mock typed in on a phone with
+day on desktop, Today card; the semester is built around today), `cat-slot` (issue #7: a CAT added through Quick add
+takes SCS 113's class slot: Today, the class sheet, the calendar, the totals 26 → 25, and back when deleted), `kevin-study` (the study mock typed in on a phone with
 the clock at 21 Jan 2027: settings, 15 blocks, skip/swaps, ticks; then `test-study-mock.mts --data` checks what the
 screens saved). Each seeds localStorage itself and skips the daily intro (`schoolmate:intro-day`). When a check fails,
 look at the screenshot before blaming the app: most failures so far were the test (uppercase CSS text, flex items
@@ -76,7 +78,7 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 |---|---|
 | `lib/types.ts` | Data model: `AppData` (semester, units, timetable slots, exceptions, extras, breaks, absences, events, settings, optional `profile`). |
 | `lib/store.ts` | localStorage store (`useData`, `update`, `setData`). `normalize()` fills defaults for old data and **keeps unknown fields** (so data from a newer version survives older clients). `onLocalChange` feeds sync. |
-| `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek`). Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
+| `lib/schedule.ts` | **The schedule engine.** `occurrencesBetween()` turns the timetable + one-off changes + extras + breaks + "runs in weeks" into real classes with a status (`regular/changed/moved/extra/cancelled/break/offweek/exams/replaced`). `replaced` (issue #7): a sit-in CAT or exam of the **same unit** on at the class's time (`replacingTest`: it starts during the class, or with an end time overlaps it; no time = replaces nothing; take-home CATs and assignments never) takes its slot: not counted, like a cancelled class, shown faded with "CAT instead". Also `teachingWeekOf()` (the only week counter: use it everywhere), `parseWeeks/formatWeeks`, `effectiveEndDate()`. |
 | `lib/attendance.ts` | The 80% maths per unit (`unitStats`): total, held, max skips = `floor(total × (1 − threshold))`, levels. |
 | `lib/actions.ts` | All mutations (skips, exceptions, extras, breaks, units, slots, events, profile). |
 | `lib/loader.ts`, `components/LoadingScreen.tsx` | The loading screen (a boy with a backpack running along the bar into a school; original SVG, CSS in `globals.css` under `sm-`). Shows only for real waits: `boot` (in the prerendered HTML, fades in after 0.4s, so fast opens never see it), sign-in (first sync after a sign-in, via a sessionStorage flag in `account.ts`), timetable import (`showLoader`/`hideLoader`), plus a ~1.5s `daily` run on the first open of each day (`schoolmate:intro-day`, tap to skip). Visible at least ~1s. Reduce motion: he stands still. |
@@ -106,6 +108,11 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - Total classes = classes/week × teaching weeks (or exact calendar dates, chosen in Settings) − cancelled classes −
   classes lost to breaks that don't extend the semester − weeks a class doesn't run in + extra classes.
 - Max skips = `floor(total × 20%)` for the 80% rule (the threshold is configurable).
+- **A CAT or exam in the class's slot** (issue #7, the user's choices): a sit-in CAT or exam of the same unit that
+  overlaps a class takes its place. The class is out of the total (like cancelled; weeks mode counts it as lost, an
+  extra class taken over isn't added), "held" skips it, a skip logged on it stops counting (comes back if the CAT is
+  deleted), and it shows faded with "CAT instead" / "Exam instead" and no Skip button. Other units' classes at that
+  time stay. A cancelled class stays cancelled. The study planner still treats that time as taken.
 - **Things that don't count:** chapel, tea/lunch, free periods, CATs/make-up slots, exams and revision notes are never classes.
   Sports/clubs are imported **unticked** (the user can tick them if a uni actually grades them).
 - **Breaks:** each break has an `effect` (3-way choice in the break form):
@@ -225,7 +232,9 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 
 ## Status and ideas
 
-- GitHub issues: #1 (breaks) and #5 (timetable import) are done, and the user closes issues themselves after testing.
+- GitHub issues: #1 (breaks), #5 (timetable import) and #6 (features) are done and closed; the user closes issues
+  themselves after testing. #7 (inaccuracies): item 1, a CAT/exam taking its unit's class slot, is built (more items may
+  get added there). #8 ("ghost bot") hasn't been looked at.
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).

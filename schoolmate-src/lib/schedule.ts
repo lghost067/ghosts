@@ -6,11 +6,15 @@
  * so a moved, cancelled or extra class, or a strike, is reflected everywhere at once.
  */
 import { addDays, differenceInCalendarDays, isAfter, parseISO } from "date-fns";
-import type { Absence, AppData, Break, ClassException, ClassMode, SlotKind } from "./types";
-import { dayIndexOf, toISODate, weekStart } from "./utils";
+import type { Absence, AppData, Break, ClassException, ClassMode, SchoolEvent, SlotKind } from "./types";
+import { dayIndexOf, minutesOf, toISODate, weekStart } from "./utils";
 
-/** "exams": a regular class after the last teaching week (the rest of the semester is exam time). */
-export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break" | "offweek" | "exams";
+/**
+ * "exams": a regular class after the last teaching week (the rest of the semester is exam time).
+ * "replaced": a sit-in CAT or exam of the same unit is on at that time (it takes the class's slot), so the class
+ * doesn't count, like a cancelled one. Shown faded with "CAT instead".
+ */
+export type OccurrenceStatus = "regular" | "changed" | "moved" | "extra" | "cancelled" | "break" | "offweek" | "exams" | "replaced";
 
 export interface Occurrence {
   /** Stable id of this class occurrence: `slotId@usualDate` for timetable classes, `extra:id` for extras. */
@@ -31,10 +35,31 @@ export interface Occurrence {
   usualStart: string | null;
   breakName: string | null;
   note: string;
+  /** The CAT or exam that takes this class's place (status "replaced"). */
+  replacedBy?: SchoolEvent;
 }
 
 /** True if the class takes place (counts towards attendance). */
-export const happens = (o: Occurrence) => o.status !== "cancelled" && o.status !== "break" && o.status !== "offweek" && o.status !== "exams";
+export const happens = (o: Occurrence) =>
+  o.status !== "cancelled" && o.status !== "break" && o.status !== "offweek" && o.status !== "exams" && o.status !== "replaced";
+
+/** CATs sat in a venue and exams take a class's slot; take-home CATs and assignments don't. */
+const sitIn = (e: SchoolEvent) => e.type === "exam" || (e.type === "cat" && e.catMode !== "takehome");
+
+/**
+ * A sit-in CAT or exam of the same unit on at the class's time: it starts during the class or, with an end time,
+ * overlaps it. A CAT or exam with no time can't be placed, so it replaces nothing.
+ */
+export function replacingTest(data: AppData, o: Pick<Occurrence, "unitId" | "date" | "start" | "end">): SchoolEvent | undefined {
+  const cs = minutesOf(o.start);
+  const ce = minutesOf(o.end);
+  return data.events.find((e) => {
+    if (!sitIn(e) || e.unitId !== o.unitId || e.date !== o.date || !e.time) return false;
+    const s = minutesOf(e.time);
+    const end = e.endTime ? minutesOf(e.endTime) : null;
+    return end !== null && end > s ? s < ce && cs < end : s >= cs && s < ce;
+  });
+}
 
 /** Shown in lists? Break days and off-weeks are hidden (the day/week header says why). */
 export const visible = (o: Occurrence) => o.status !== "break" && o.status !== "offweek" && o.status !== "exams";
@@ -271,6 +296,18 @@ export function occurrencesBetween(data: AppData, from = MIN, to = MAX): Occurre
       breakName: null,
       note: x.note,
     });
+  }
+
+  // 4. A CAT or exam in the class's own slot replaces it (a cancelled class stays cancelled).
+  if (data.events.some(sitIn)) {
+    for (const o of out) {
+      if (o.status !== "regular" && o.status !== "changed" && o.status !== "moved" && o.status !== "extra") continue;
+      const e = replacingTest(data, o);
+      if (e) {
+        o.status = "replaced";
+        o.replacedBy = e;
+      }
+    }
   }
 
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));

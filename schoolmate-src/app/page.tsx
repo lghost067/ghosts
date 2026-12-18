@@ -289,7 +289,8 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
           {list.map((o) => {
             const unit = data.units.find((u) => u.id === o.unitId);
             if (!unit) return null;
-            const off = o.status === "cancelled";
+            // Cancelled, or a CAT/exam takes its slot: nothing to attend or skip.
+            const off = o.status === "cancelled" || o.status === "replaced";
             const skipped = isSkipped(data, o);
             const live = !off && nowMins >= minutesOf(o.start) && nowMins < minutesOf(o.end);
             const over = !off && nowMins >= minutesOf(o.end);
@@ -316,7 +317,7 @@ function TodaysClasses({ data, now }: { data: AppData; now: Date }) {
                     <StatusBadge o={o} />
                     {skipped && <Badge className="bg-bad/12 text-bad">Skipped</Badge>}
                   </div>
-                  <p className={cn("mt-0.5 truncate text-sm font-medium", (skipped || off) && "line-through")}>
+                  <p className={cn("mt-0.5 truncate text-sm font-medium", (skipped || o.status === "cancelled") && "line-through")}>
                     <span className="font-mono text-xs" style={{ color: unit.color }}>
                       {unit.code}
                     </span>{" "}

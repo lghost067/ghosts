@@ -7,7 +7,7 @@ import { useState } from "react";
 import { clearException, deleteExtra, saveException, saveExtra, toggleOccurrenceSkip } from "@/lib/actions";
 import { formatWeeks, happens, hasStarted, isSkipped, type Occurrence } from "@/lib/schedule";
 import type { AppData, ClassMode, ExtraClass, SlotKind } from "@/lib/types";
-import { cn, fmtRange, toISODate, uid } from "@/lib/utils";
+import { cn, fmtRange, fmtTime, toISODate, uid } from "@/lib/utils";
 import { Badge, Button, Field, Input, Modal, Segmented, Select, Textarea } from "./ui";
 
 /* ------------------------------------------------------------------ small pieces */
@@ -49,12 +49,15 @@ const STATUS_BADGE: Partial<Record<Occurrence["status"], { label: string; cls: s
   break: { label: "Break", cls: "bg-surface-3 text-faint" },
   offweek: { label: "Not this week", cls: "bg-surface-3 text-faint" },
   exams: { label: "Exam period", cls: "bg-surface-3 text-faint" },
+  replaced: { label: "CAT instead", cls: "bg-warn/12 text-warn" },
 };
 
 export function StatusBadge({ o }: { o: Occurrence }) {
   const b = STATUS_BADGE[o.status];
   if (!b) return null;
-  return <Badge className={b.cls}>{o.status === "break" && o.breakName ? o.breakName : b.label}</Badge>;
+  const label =
+    o.status === "break" && o.breakName ? o.breakName : o.status === "replaced" && o.replacedBy?.type === "exam" ? "Exam instead" : b.label;
+  return <Badge className={b.cls}>{label}</Badge>;
 }
 
 function ModeFields({
@@ -173,6 +176,13 @@ export function ClassSheet({ data, now, o, onClose }: { data: AppData; now: Date
               </div>
             )}
           </div>
+        )}
+        {o.status === "replaced" && o.replacedBy && (
+          <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-muted">
+            📝 <span className="font-medium text-fg">{o.replacedBy.title}</span> ({o.replacedBy.type === "exam" ? "exam" : "CAT"},{" "}
+            {o.replacedBy.endTime ? fmtRange(o.replacedBy.time, o.replacedBy.endTime) : fmtTime(o.replacedBy.time)}) takes this class’s slot, so the class doesn’t
+            count towards attendance.
+          </p>
         )}
         {o.status === "break" && <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">No class: {o.breakName}. It doesn’t count towards attendance.</p>}
         {o.status === "exams" && (

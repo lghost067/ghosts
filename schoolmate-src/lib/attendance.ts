@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, isBefore, parseISO } from "date-fns";
-import { breakOn, happens, hasStarted, occurrencesBetween, type Occurrence } from "./schedule";
+import { absenceKey, breakOn, happens, hasStarted, occurrencesBetween, type Occurrence } from "./schedule";
 import type { AppData, Unit } from "./types";
 import { toISODate } from "./utils";
 
@@ -45,7 +45,9 @@ export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[
   const slots = data.timetable.filter((s) => s.unitId === unit.id);
   const mine = occ.filter((o) => o.unitId === unit.id);
   const perWeek = settings.countMode === "calendar" && slots.length ? slots.length : unit.classesPerWeek;
-  const skips = data.absences.filter((a) => a.unitId === unit.id).length;
+  // A skip logged on a class that a CAT or exam then took over doesn't count (it comes back if the CAT is removed).
+  const replaced = new Set(mine.filter((o) => o.status === "replaced").map((o) => o.key));
+  const skips = data.absences.filter((a) => a.unitId === unit.id && !replaced.has(absenceKey(a) ?? "")).length;
   const extras = mine.filter((o) => o.status === "extra").length;
 
   let total = 0;
@@ -64,6 +66,8 @@ export function unitStats(data: AppData, unit: Unit, now: Date, occ: Occurrence[
       if (slots.length) {
         lost =
           mine.filter((o) => o.status === "cancelled" && o.slotId).length +
+          // Taken over by a CAT or exam of the unit (extra classes taken over just aren't added).
+          mine.filter((o) => o.status === "replaced" && o.slotId).length +
           mine.filter((o) => o.status === "break" && breakOn(data, o.date)?.effect === "lost").length +
           // Classes that only run in some weeks ("labs in weeks 3, 5, 7, 9, 11").
           mine.filter((o) => o.status === "offweek").length;

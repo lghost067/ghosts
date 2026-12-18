@@ -285,7 +285,8 @@ function weekOccs(data: AppData, monday: Date): StudyOcc[] {
   }
   const prefs = study.prefs ?? defaultPrefs(data.units.length);
   const days = Array.from({ length: 7 }, (_, d) => toISODate(addDays(monday, d)));
-  const classes = occurrencesBetween(data, days[0], days[6]).filter(happens);
+  // A class taken over by a CAT or exam: the CAT is there instead, so the time is still taken.
+  const classes = occurrencesBetween(data, days[0], days[6]).filter((o) => happens(o) || o.status === "replaced");
   const unitIds = new Set(data.units.map((u) => u.id));
   const changeBy = new Map(study.changes.map((c) => [`${c.blockId}@${c.date}`, c]));
   const doneBy = new Map(study.done.map((x) => [x.key, x]));

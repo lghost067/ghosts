@@ -94,7 +94,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
       <div className="md:hidden">
         <div className="mb-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
           {days.map((d) => {
-            const count = onDay(d).filter((o) => visible(o) && o.status !== "cancelled").length;
+            const count = onDay(d).filter((o) => visible(o) && o.status !== "cancelled" && o.status !== "replaced").length;
             const brk = breakOn(data, weekIso[d]);
             return (
               <button
@@ -144,7 +144,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                 const unit = unitOf(o.unitId);
                 if (!unit) return null;
                 const skipped = isSkipped(data, o);
-                const off = o.status === "cancelled";
+                const off = o.status === "cancelled" || o.status === "replaced";
                 return (
                   <button
                     key={o.key}
@@ -159,7 +159,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                         {fmtRange(o.start, o.end)} <StatusBadge o={o} />
                         {skipped && <Badge className="bg-bad/12 text-bad">Skipped</Badge>}
                       </p>
-                      <p className={cn("text-sm font-medium", (skipped || off) && "line-through")}>
+                      <p className={cn("text-sm font-medium", (skipped || o.status === "cancelled") && "line-through")}>
                         <span className="font-mono text-xs" style={{ color: unit.color }}>
                           {unit.code}
                         </span>{" "}
@@ -248,7 +248,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                       const top = ((minutesOf(o.start) - minH * 60) / 60) * HOUR_PX;
                       const height = Math.max(24, ((minutesOf(o.end) - minutesOf(o.start)) / 60) * HOUR_PX - 3);
                       const skipped = isSkipped(data, o);
-                      const off = o.status === "cancelled";
+                      const off = o.status === "cancelled" || o.status === "replaced";
                       return (
                         <button
                           key={o.key}
@@ -262,7 +262,7 @@ export function WeekView({ data, now }: { data: AppData; now: Date }) {
                           )}
                           style={{ top: top + 1, height, background: tint(unit.color, 0.14), borderColor: unit.color }}
                         >
-                          <p className={cn("flex items-center gap-1 truncate text-[12px] leading-tight font-semibold", (skipped || off) && "line-through")} style={{ color: unit.color }}>
+                          <p className={cn("flex items-center gap-1 truncate text-[12px] leading-tight font-semibold", (skipped || o.status === "cancelled") && "line-through")} style={{ color: unit.color }}>
                             {unit.code} <span className="font-normal opacity-80">{o.kind !== "Lecture" ? o.kind : ""}</span>
                             {o.mode === "online" && <span className="font-normal no-underline">💻</span>}
                           </p>
