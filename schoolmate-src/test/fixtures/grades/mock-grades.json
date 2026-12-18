@@ -1,0 +1,171 @@
+{
+  "_notes": "Mock data for testing Schoolmate grade/GPA calcs. All names and universities are fictional. 'expected' blocks are the answers your code should produce.",
+  "universities": [
+    {
+      "id": "uni_marks",
+      "name": "Kilimani University of Technology",
+      "system": "marks",
+      "grading_scheme": {
+        "components": {
+          "cat1": { "max": 10 },
+          "cat2": { "max": 10 },
+          "assignment": { "max": 10 },
+          "exam": { "max": 70 }
+        },
+        "total_max": 100,
+        "missed_component_policy": "count_as_zero",
+        "grade_bands": [
+          { "grade": "A", "min": 70, "max": 100 },
+          { "grade": "B", "min": 60, "max": 69 },
+          { "grade": "C", "min": 50, "max": 59 },
+          { "grade": "D", "min": 40, "max": 49 },
+          { "grade": "E", "min": 0, "max": 39, "fail": true }
+        ],
+        "classification_by_weighted_mean": [
+          { "class": "First Class Honours", "min": 70 },
+          { "class": "Second Class Honours (Upper)", "min": 60 },
+          { "class": "Second Class Honours (Lower)", "min": 50 },
+          { "class": "Pass", "min": 40 }
+        ]
+      }
+    },
+    {
+      "id": "uni_gpa",
+      "name": "Westlands International University",
+      "system": "gpa",
+      "grading_scheme": {
+        "scale_max": 4.0,
+        "grade_points": {
+          "A": 4.0, "A-": 3.7,
+          "B+": 3.3, "B": 3.0, "B-": 2.7,
+          "C+": 2.3, "C": 2.0, "C-": 1.7,
+          "D+": 1.3, "D": 1.0,
+          "F": 0.0
+        },
+        "deans_list_min_gpa": 3.5,
+        "probation_below_gpa": 2.0,
+        "retake_policy_options": ["replace_original", "average_both"]
+      }
+    }
+  ],
+  "students": [
+    {
+      "id": "stu_001",
+      "name": "Amani Wanjiru",
+      "university_id": "uni_marks",
+      "year": 1,
+      "semester": 1,
+      "units": [
+        { "code": "CSC 111", "name": "Discrete Structures", "credit_units": 3, "cat1": 8, "cat2": 9, "assignment": 9, "exam": 52 },
+        { "code": "CSC 112", "name": "Programming Methodologies", "credit_units": 4, "cat1": 9, "cat2": 8, "assignment": 10, "exam": 58 },
+        { "code": "CSC 113", "name": "Computer Organisation & Architecture", "credit_units": 3, "cat1": 7, "cat2": 6, "assignment": 8, "exam": 45 },
+        { "code": "SPH 114", "name": "Electronics", "credit_units": 3, "cat1": 6, "cat2": 7, "assignment": 7, "exam": 41 },
+        { "code": "HCS 115", "name": "Communication Skills", "credit_units": 2, "cat1": 8, "cat2": 8, "assignment": 9, "exam": 50 }
+      ],
+      "expected": {
+        "unit_totals": { "CSC 111": 78, "CSC 112": 85, "CSC 113": 66, "SPH 114": 61, "HCS 115": 75 },
+        "unit_grades": { "CSC 111": "A", "CSC 112": "A", "CSC 113": "B", "SPH 114": "B", "HCS 115": "A" },
+        "simple_mean": 73.0,
+        "weighted_mean": 73.67,
+        "classification": "First Class Honours",
+        "fails": []
+      }
+    },
+    {
+      "id": "stu_002",
+      "name": "Brian Otieno",
+      "university_id": "uni_marks",
+      "year": 1,
+      "semester": 1,
+      "_edge_cases": "missed CAT (null), exact band boundaries (50, 60), 59 just under B, one fail -> supp",
+      "units": [
+        { "code": "CSC 111", "name": "Discrete Structures", "credit_units": 3, "cat1": 5, "cat2": 4, "assignment": 6, "exam": 30 },
+        { "code": "CSC 112", "name": "Programming Methodologies", "credit_units": 4, "cat1": 7, "cat2": 6, "assignment": 8, "exam": 38 },
+        { "code": "CSC 113", "name": "Computer Organisation & Architecture", "credit_units": 3, "cat1": 4, "cat2": null, "assignment": 5, "exam": 28 },
+        { "code": "SPH 114", "name": "Electronics", "credit_units": 3, "cat1": 6, "cat2": 5, "assignment": 6, "exam": 33 },
+        { "code": "HCS 115", "name": "Communication Skills", "credit_units": 2, "cat1": 7, "cat2": 7, "assignment": 8, "exam": 38 }
+      ],
+      "expected": {
+        "unit_totals": { "CSC 111": 45, "CSC 112": 59, "CSC 113": 37, "SPH 114": 50, "HCS 115": 60 },
+        "unit_grades": { "CSC 111": "D", "CSC 112": "C", "CSC 113": "E", "SPH 114": "C", "HCS 115": "B" },
+        "simple_mean": 50.2,
+        "weighted_mean": 50.13,
+        "classification": "Second Class Honours (Lower)",
+        "fails": ["CSC 113"],
+        "supplementary_required": true
+      }
+    },
+    {
+      "id": "stu_003",
+      "name": "Chloe Mwangi",
+      "university_id": "uni_gpa",
+      "year": 1,
+      "semesters": [
+        {
+          "term": "Fall 2026",
+          "courses": [
+            { "code": "CSC 1101", "name": "Intro to Programming", "credits": 3, "grade": "A" },
+            { "code": "MTH 1101", "name": "Calculus I", "credits": 3, "grade": "B+" },
+            { "code": "CSC 1102", "name": "Discrete Mathematics", "credits": 3, "grade": "A-" },
+            { "code": "COM 1100", "name": "Communication Skills", "credits": 2, "grade": "A" },
+            { "code": "PHY 1101", "name": "Physics for Computing", "credits": 4, "grade": "B" }
+          ]
+        },
+        {
+          "term": "Spring 2027",
+          "courses": [
+            { "code": "CSC 1201", "name": "Data Structures", "credits": 3, "grade": "A-" },
+            { "code": "CSC 1202", "name": "Computer Organisation", "credits": 3, "grade": "B+" },
+            { "code": "MTH 1201", "name": "Linear Algebra", "credits": 3, "grade": "A" },
+            { "code": "STA 1201", "name": "Intro to Statistics", "credits": 3, "grade": "B+" },
+            { "code": "ELE 1201", "name": "Digital Electronics", "credits": 3, "grade": "A-" }
+          ]
+        }
+      ],
+      "expected": {
+        "Fall 2026": { "credits": 15, "quality_points": 53.0, "gpa": 3.53 },
+        "Spring 2027": { "credits": 15, "quality_points": 54.0, "gpa": 3.60 },
+        "cumulative": { "credits": 30, "quality_points": 107.0, "cgpa": 3.57 },
+        "deans_list": ["Fall 2026", "Spring 2027"],
+        "probation": []
+      }
+    },
+    {
+      "id": "stu_004",
+      "name": "Daniel Kiprop",
+      "university_id": "uni_gpa",
+      "year": 1,
+      "_edge_cases": "F grade, retake in next semester, probation, CGPA differs by retake policy",
+      "semesters": [
+        {
+          "term": "Fall 2026",
+          "courses": [
+            { "code": "CSC 1101", "name": "Intro to Programming", "credits": 3, "grade": "C+" },
+            { "code": "MTH 1101", "name": "Calculus I", "credits": 3, "grade": "F" },
+            { "code": "CSC 1102", "name": "Discrete Mathematics", "credits": 3, "grade": "C" },
+            { "code": "COM 1100", "name": "Communication Skills", "credits": 2, "grade": "B" },
+            { "code": "PHY 1101", "name": "Physics for Computing", "credits": 4, "grade": "D+" }
+          ]
+        },
+        {
+          "term": "Spring 2027",
+          "courses": [
+            { "code": "MTH 1101", "name": "Calculus I", "credits": 3, "grade": "C-", "is_retake": true },
+            { "code": "CSC 1201", "name": "Data Structures", "credits": 3, "grade": "B-" },
+            { "code": "CSC 1202", "name": "Computer Organisation", "credits": 3, "grade": "C+" },
+            { "code": "MTH 1201", "name": "Linear Algebra", "credits": 3, "grade": "D" },
+            { "code": "STA 1201", "name": "Intro to Statistics", "credits": 3, "grade": "B" }
+          ]
+        }
+      ],
+      "expected": {
+        "Fall 2026": { "credits": 15, "quality_points": 24.1, "gpa": 1.61 },
+        "Spring 2027": { "credits": 15, "quality_points": 32.1, "gpa": 2.14 },
+        "cumulative_replace_original": { "credits": 27, "quality_points": 56.2, "cgpa": 2.08 },
+        "cumulative_average_both": { "credits": 30, "quality_points": 56.2, "cgpa": 1.87 },
+        "deans_list": [],
+        "probation": ["Fall 2026"]
+      }
+    }
+  ]
+}

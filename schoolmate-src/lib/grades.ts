@@ -1,4 +1,4 @@
-import type { ClassBand, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, Result, Semester, Unit } from "./types";
+import type { ClassBand, GradeBand, Grades, GradeTerm, GradingPreset, GradingSystem, Result, Semester, TermFlag, Unit } from "./types";
 
 /*
  * Grades: one engine for every grading system. A system is just a few settings:
@@ -30,6 +30,8 @@ export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = 
     passMark: 40,
     catOutOf: 30,
     capSupp: true,
+    retake: "replace",
+    termFlags: [],
   },
   gpa4: {
     preset: "gpa4",
@@ -45,7 +47,8 @@ export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = 
       { grade: "C+", min: 50, points: 2.3 },
       { grade: "C", min: 45, points: 2 },
       { grade: "C-", min: 40, points: 1.7 },
-      { grade: "D", min: 35, points: 1 },
+      { grade: "D+", min: 35, points: 1.3 },
+      { grade: "D", min: 30, points: 1 },
       { grade: "F", min: 0, points: 0 },
     ],
     // Classes on a GPA differ a lot between unis: no guesses, people add theirs.
@@ -53,6 +56,8 @@ export const PRESETS: Record<Exclude<GradingPreset, "custom">, GradingSystem> = 
     passMark: 40,
     catOutOf: 30,
     capSupp: false,
+    retake: "replace",
+    termFlags: [],
   },
 };
 
@@ -92,6 +97,10 @@ function normalizeSystem(raw: unknown): GradingSystem | null {
     passMark: num(r.passMark) ?? 40,
     catOutOf: Math.min(100, Math.max(0, num(r.catOutOf) ?? 30)),
     capSupp: !!r.capSupp,
+    retake: r.retake === "both" ? "both" : "replace",
+    termFlags: (Array.isArray(r.termFlags) ? r.termFlags : [])
+      .map((f) => ({ label: str(f?.label), op: f?.op === "below" ? ("below" as const) : ("atLeast" as const), value: num(f?.value) ?? 0 }))
+      .filter((f) => f.label),
   };
 }
 
@@ -249,6 +258,58 @@ export function allResults(g: Grades): Result[] {
   return g.terms.flatMap((t) => t.results);
 }
 
+const sameUnit = (a: Result, b: Result) => {
+  const k = (r: Result) => (r.code ? r.code.toUpperCase().replace(/[^A-Z0-9]/g, "") : r.name.trim().toLowerCase());
+  return !!k(a) && k(a) === k(b);
+};
+
+/**
+ * Ids of results that a later, graded supp/retake of the same unit replaces (only with the "replace"
+ * policy). Terms are oldest first; within a term, earlier rows are earlier attempts.
+ */
+export function replacedIds(g: Grades, s: GradingSystem): Set<string> {
+  const out = new Set<string>();
+  if (s.retake !== "replace") return out;
+  const list = allResults(g);
+  list.forEach((r, i) => {
+    if (!r.supp || scoreOf(r, s) === null) return;
+    for (let j = 0; j < i; j++) if (sameUnit(list[j], r)) out.add(list[j].id);
+  });
+  return out;
+}
+
+/** The results the overall average counts: everything, minus attempts a retake replaced. */
+export function countedResults(g: Grades, s: GradingSystem): Result[] {
+  const gone = replacedIds(g, s);
+  return allResults(g).filter((r) => !gone.has(r.id));
+}
+
+/** Units below the pass mark (a fail grade without a mark: 0 points), not yet replaced by a retake. */
+export function failedResults(g: Grades, s: GradingSystem): Result[] {
+  return countedResults(g, s).filter((r) => {
+    const x = gradeOf(r, s);
+    if (!x) return false;
+    return x.mark !== null ? x.mark < s.passMark : x.points === 0;
+  });
+}
+
+/** The semester labels (Dean's List, probation…) a term's average earns. */
+export function termFlagsFor(value: number, s: GradingSystem): TermFlag[] {
+  const r = (x: number) => Math.round(x * 1e6) / 1e6;
+  return s.termFlags.filter((f) => (f.op === "atLeast" ? r(value) >= f.value : r(value) < f.value));
+}
+
+/**
+ * A number field that may hold a sum, so several CATs and an assignment go in as "8+9+9" (a missed
+ * one as 0). "" → null, junk → NaN.
+ */
+export function parseSum(text: string): number | null {
+  const t = text.trim().replace(/,/g, ".");
+  if (!t) return null;
+  if (!/^[\d.\s+]+$/.test(t) || /^\+|\+\s*$/.test(t)) return NaN;
+  return t.split("+").reduce((sum, part) => sum + (part.trim() === "" ? NaN : Number(part.trim())), 0);
+}
+
 export const blankResult = (id: string, patch: Partial<Result> = {}): Result => ({
   id,
   unitId: null,
@@ -274,6 +335,8 @@ export function matchPreset(s: GradingSystem): GradingSystem {
       x.passMark,
       x.catOutOf,
       x.capSupp,
+      x.retake,
+      x.termFlags.map((f) => [f.label, f.op, f.value]),
     ]);
   for (const [k, p] of Object.entries(PRESETS)) if (strip(p) === strip(s)) return { ...s, preset: k as GradingPreset };
   return { ...s, preset: "custom" };

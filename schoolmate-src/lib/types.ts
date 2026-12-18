@@ -160,6 +160,13 @@ export interface ClassBand {
 
 export type GradingPreset = "mean" | "gpa4" | "custom";
 
+/** A per-semester label like "Dean's List" (GPA at least 3.5) or "Probation" (below 2.0). */
+export interface TermFlag {
+  label: string;
+  op: "atLeast" | "below";
+  value: number;
+}
+
 export interface GradingSystem {
   preset: GradingPreset;
   /** What gets averaged: marks out of 100 (mean mark) or grade points (GPA). */
@@ -175,6 +182,10 @@ export interface GradingSystem {
   catOutOf: number;
   /** A supplementary exam's mark is capped at the pass mark. */
   capSupp: boolean;
+  /** A passed supp/retake replaces the earlier attempt in the overall average, or both attempts count. */
+  retake: "replace" | "both";
+  /** Labels each semester's average can earn (Dean's List, probation…). */
+  termFlags: TermFlag[];
 }
 
 /** One unit's result. Code and name are copied in so it survives the unit being deleted (new semester). */
@@ -188,11 +199,12 @@ export interface Result {
   credits: number | null;
   /** Final mark out of 100, if typed in directly. */
   mark: number | null;
-  /** CAT out of `catOutOf` and exam out of the rest: the mark is their sum when `mark` is empty. */
+  /** CAT out of `catOutOf` (all CATs and assignments added up) and exam out of the rest: the mark is their sum when `mark` is empty. */
   cat: number | null;
   exam: number | null;
   /** A grade picked instead of a mark ("" = none). Used only when there's no mark. */
   grade: string;
+  /** A supplementary exam or a retake. */
   supp: boolean;
 }
 

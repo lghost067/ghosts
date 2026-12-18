@@ -5,8 +5,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { addTerm, removeAllGrades, removeResult, removeTerm, renameTerm, saveResult, setGradingSystem } from "@/lib/actions";
 import {
-  allResults,
   average,
+  countedResults,
+  failedResults,
+  parseSum,
+  replacedIds,
+  termFlagsFor,
   blankResult,
   classOf,
   currentRows,
@@ -19,7 +23,7 @@ import {
   scaleLabel,
 } from "@/lib/grades";
 import { useData } from "@/lib/store";
-import type { ClassBand, GradeBand, GradeTerm, GradingPreset, GradingSystem, Result, Unit } from "@/lib/types";
+import type { ClassBand, GradeBand, GradeTerm, GradingPreset, GradingSystem, Result, TermFlag, Unit } from "@/lib/types";
 import { cn, plural, tint, uid } from "@/lib/utils";
 import { ProgressRing } from "./ProgressRing";
 import { Badge, Button, Card, Checkbox, Field, Input, Modal, SectionTitle, Segmented, Select } from "./ui";
@@ -36,19 +40,20 @@ export function GradesPage() {
   const [editingSystem, setEditingSystem] = useState(false);
   if (!s) return <PickSystem />;
   const term = currentTerm(data.grades, data.semester, data.units);
+  const replaced = replacedIds(data.grades, s);
   const past = data.grades.terms.filter((t) => t.id !== term?.id);
   return (
     <div className="space-y-5">
       <Summary s={s} />
-      {data.semester && <CurrentTermCard s={s} term={term} units={data.units} name={data.semester.name} />}
-      <PastTerms s={s} terms={past} />
+      {data.semester && <CurrentTermCard s={s} term={term} units={data.units} name={data.semester.name} replaced={replaced} />}
+      <PastTerms s={s} terms={past} replaced={replaced} />
       <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <button type="button" onClick={() => setEditingSystem(true)} className="flex min-w-0 items-center gap-3 text-left">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
             <Settings2 size={16} />
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-medium">Grading system: {PRESET_INFO[s.preset].title}</span>
+            <span className="block text-sm font-medium">Grading system: {s.preset === "custom" ? "Custom" : PRESET_INFO[s.preset].title}</span>
             <span className="block truncate text-xs text-muted">{systemSummary(s)}</span>
           </span>
         </button>
@@ -125,8 +130,8 @@ function PickSystem() {
 
 function Summary({ s }: { s: GradingSystem }) {
   const data = useData()!;
-  const results = allResults(data.grades);
-  const avg = average(results, s);
+  const avg = average(countedResults(data.grades, s), s);
+  const fails = failedResults(data.grades, s);
   const termsWithMarks = data.grades.terms.filter((t) => average(t.results, s).graded > 0).length;
   if (avg.value === null) {
     return (
@@ -153,12 +158,17 @@ function Summary({ s }: { s: GradingSystem }) {
       <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium tracking-wide text-muted uppercase">{termsWithMarks > 1 ? "Overall" : "So far"}</p>
         <p className="mt-0.5 text-[15px] leading-snug font-semibold tracking-tight">
-          {cls ? cls.label : s.classes.length ? "Below the lowest class" : `${scaleLabel(s)[0].toUpperCase()}${scaleLabel(s).slice(1)} ${shown}`}
+          {cls ? cls.label : s.classes.length ? "Below the lowest class" : s.basis === "mark" ? `Mean mark ${shown}` : `GPA ${shown} out of ${s.scaleMax.toFixed(1)}`}
           {cls && s.classes[0] === cls && " 🏆"}
         </p>
         {next && (
           <p className="mt-0.5 text-xs text-muted">
             {s.basis === "mark" ? `${fmt(next.gap)} ${next.gap === 1 ? "mark" : "marks"}` : formatScore(next.gap, s)} below {next.cls.label}
+          </p>
+        )}
+        {fails.length > 0 && (
+          <p className="mt-0.5 text-xs text-bad">
+            Below the pass mark: {fails.map((r) => r.code || r.name).join(", ")}. {fails.length === 1 ? "It usually needs" : "They usually need"} a supp or retake.
           </p>
         )}
         <p className="mt-0.5 text-xs text-faint">
@@ -175,14 +185,20 @@ function Summary({ s }: { s: GradingSystem }) {
 function TermAverage({ s, results }: { s: GradingSystem; results: Result[] }) {
   const a = average(results, s);
   if (a.value === null) return null;
+  const flags = termFlagsFor(a.value, s);
   return (
-    <span className="text-xs font-medium text-muted tabular-nums normal-case">
+    <span className="flex flex-wrap items-center justify-end gap-1.5 text-xs font-medium tracking-normal text-muted tabular-nums normal-case">
+      {flags.map((f) => (
+        <Badge key={f.label} className={f.op === "below" ? "bg-bad/12 text-bad" : "bg-ok/12 text-ok"}>
+          {f.label}
+        </Badge>
+      ))}
       {s.basis === "mark" ? "Mean" : "GPA"} {formatScore(a.value, s)}
     </span>
   );
 }
 
-function CurrentTermCard({ s, term, units, name }: { s: GradingSystem; term: GradeTerm | null; units: Unit[]; name: string }) {
+function CurrentTermCard({ s, term, units, name, replaced }: { s: GradingSystem; term: GradeTerm | null; units: Unit[]; name: string; replaced: Set<string> }) {
   const [editing, setEditing] = useState<{ result: Result; unit: Unit | null } | null>(null);
   const rows = currentRows(term, units);
   return (
@@ -209,6 +225,7 @@ function CurrentTermCard({ s, term, units, name }: { s: GradingSystem; term: Gra
               color={unit?.color}
               result={result}
               gone={!unit}
+              replaced={!!result && replaced.has(result.id)}
               onClick={() => setEditing({ unit, result: result ?? blankResult(uid(), { unitId: unit!.id, code: unit!.code, name: unit!.name }) })}
             />
           ))}
@@ -229,7 +246,7 @@ function CurrentTermCard({ s, term, units, name }: { s: GradingSystem; term: Gra
   );
 }
 
-function PastTerms({ s, terms }: { s: GradingSystem; terms: GradeTerm[] }) {
+function PastTerms({ s, terms, replaced }: { s: GradingSystem; terms: GradeTerm[]; replaced: Set<string> }) {
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-3">
@@ -238,7 +255,7 @@ function PastTerms({ s, terms }: { s: GradingSystem; terms: GradeTerm[] }) {
         <p className="px-1 text-[13px] text-muted">Type in your results from earlier semesters so your overall mean or GPA counts them too.</p>
       )}
       {terms.map((t) => (
-        <PastTermCard key={t.id} s={s} term={t} />
+        <PastTermCard key={t.id} s={s} term={t} replaced={replaced} />
       ))}
       <Button variant="outline" onClick={() => setAdding(true)}>
         <Plus size={15} /> Add a past semester
@@ -248,7 +265,7 @@ function PastTerms({ s, terms }: { s: GradingSystem; terms: GradeTerm[] }) {
   );
 }
 
-function PastTermCard({ s, term }: { s: GradingSystem; term: GradeTerm }) {
+function PastTermCard({ s, term, replaced }: { s: GradingSystem; term: GradeTerm; replaced: Set<string> }) {
   const [editing, setEditing] = useState<Result | null>(null);
   const [renaming, setRenaming] = useState(false);
   return (
@@ -268,7 +285,7 @@ function PastTermCard({ s, term }: { s: GradingSystem; term: GradeTerm }) {
       {term.results.length > 0 && (
         <ul className="mt-2 divide-y divide-line">
           {term.results.map((r) => (
-            <ResultRow key={r.id} s={s} code={r.code} name={r.name} result={r} onClick={() => setEditing(r)} />
+            <ResultRow key={r.id} s={s} code={r.code} name={r.name} result={r} replaced={replaced.has(r.id)} onClick={() => setEditing(r)} />
           ))}
         </ul>
       )}
@@ -312,6 +329,7 @@ function ResultRow({
   color,
   result,
   gone,
+  replaced,
   onClick,
 }: {
   s: GradingSystem;
@@ -320,6 +338,8 @@ function ResultRow({
   color?: string;
   result: Result | null;
   gone?: boolean;
+  /** A later supp/retake replaced this attempt in the overall average. */
+  replaced?: boolean;
   onClick: () => void;
 }) {
   const g = result ? gradeOf(result, s) : null;
@@ -327,16 +347,23 @@ function ResultRow({
   const partial = result && !g && result.cat !== null ? `CAT ${fmt(result.cat)}/${s.catOutOf}` : null;
   return (
     <li>
-      <button type="button" onClick={onClick} className="flex w-full items-center gap-3 py-2.5 text-left">
+      <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-3 py-2.5 text-left", replaced && "opacity-55")}>
         {color && <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: color }} />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
             <span className="mr-1.5 font-mono text-[12px] text-faint">{code}</span>
             {name}
           </span>
-          {(gone || result?.supp || result?.credits) && (
+          {(gone || replaced || result?.supp || result?.credits) && (
             <span className="block text-xs text-faint">
-              {[gone && "unit deleted, result kept", result?.supp && "supp", result?.credits && plural(result.credits, "credit")].filter(Boolean).join(" · ")}
+              {[
+                gone && "unit deleted, result kept",
+                replaced && "replaced by the retake",
+                result?.supp && "supp / retake",
+                result?.credits && plural(result.credits, "credit"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           )}
         </span>
@@ -397,8 +424,9 @@ function ResultModal({
   const examOutOf = 100 - s.catOutOf;
 
   const mark = parse(f.mark);
-  const cat = parse(f.cat);
-  const exam = parse(f.exam);
+  // "8+9+9": several CATs and an assignment, added up.
+  const cat = parseSum(f.cat);
+  const exam = parseSum(f.exam);
   const credits = parse(f.credits);
   const bad = (v: number | null, max: number) => v !== null && (!Number.isFinite(v) || v < 0 || v > max);
   const errors = {
@@ -496,10 +524,10 @@ function ResultModal({
         {mode === "catexam" && (
           <div className="grid grid-cols-2 gap-3">
             <Field label={`CAT (out of ${s.catOutOf})`} hint={errors.cat && <span className="text-bad">{errors.cat}</span>}>
-              <Input autoFocus={!!fixedName} inputMode="decimal" value={f.cat} onChange={(e) => set({ cat: e.target.value })} placeholder={`e.g. ${Math.round(s.catOutOf * 0.8)}`} />
+              <Input autoFocus={!!fixedName} inputMode="text" value={f.cat} onChange={(e) => set({ cat: e.target.value })} placeholder={`e.g. ${Math.round(s.catOutOf * 0.8)}`} />
             </Field>
             <Field label={`Exam (out of ${examOutOf})`} hint={errors.exam && <span className="text-bad">{errors.exam}</span>}>
-              <Input inputMode="decimal" value={f.exam} onChange={(e) => set({ exam: e.target.value })} placeholder="not yet" />
+              <Input inputMode="text" value={f.exam} onChange={(e) => set({ exam: e.target.value })} placeholder="not yet" />
             </Field>
           </div>
         )}
@@ -533,7 +561,9 @@ function ResultModal({
               {capped && <span className="text-warn"> · capped at the pass mark ({s.passMark}) for a supp</span>}
             </>
           ) : mode === "catexam" && cat !== null && exam === null ? (
-            "Add the exam mark when it’s out. The CAT is saved meanwhile."
+            `CAT ${Number.isFinite(cat) ? fmt(cat) : "?"}/${s.catOutOf} so far. Add the exam mark when it’s out.`
+          ) : mode === "catexam" ? (
+            "Several CATs or an assignment? Add them up with +, like 8+9+9 (a missed one is 0)."
           ) : null}
         </p>
         <button type="submit" hidden />
@@ -610,6 +640,9 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
   const [passMark, setPassMark] = useState(String(initial.passMark));
   const [catOutOf, setCatOutOf] = useState(String(initial.catOutOf));
   const [capSupp, setCapSupp] = useState(initial.capSupp);
+  const [retake, setRetake] = useState(initial.retake);
+  const toFlag = (f: TermFlag): Row<TermFlag> => ({ key: uid(), label: f.label, op: f.op, value: String(f.value) });
+  const [flags, setFlags] = useState(initial.termFlags.map(toFlag));
 
   const load = (p: Exclude<GradingPreset, "custom">) => {
     const x = PRESETS[p];
@@ -620,6 +653,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
     setPassMark(String(x.passMark));
     setCatOutOf(String(x.catOutOf));
     setCapSupp(x.capSupp);
+    setRetake(x.retake);
+    setFlags(x.termFlags.map(toFlag));
   };
 
   const classMax = basis === "mark" ? 100 : scaleMax;
@@ -631,7 +666,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
   const bandErr = bands.some((b) => !b.grade.trim() || !inRange(b.min, 100) || (basis === "points" && !inRange(b.points, scaleMax)));
   const dupGrade = new Set(bands.map((b) => b.grade.trim())).size !== bands.length;
   const classErr = classes.some((c) => !c.label.trim() || !inRange(c.min, classMax));
-  const ok = bands.length > 0 && !bandErr && !dupGrade && !classErr && inRange(passMark, 100) && inRange(catOutOf, 100);
+  const flagErr = flags.some((f) => !f.label.trim() || !inRange(f.value, classMax));
+  const ok = bands.length > 0 && !bandErr && !dupGrade && !classErr && !flagErr && inRange(passMark, 100) && inRange(catOutOf, 100);
 
   const draft = (): GradingSystem => ({
     preset: "custom",
@@ -642,6 +678,8 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
     passMark: n(passMark)!,
     catOutOf: n(catOutOf)!,
     capSupp,
+    retake,
+    termFlags: flags.map((f) => ({ label: f.label.trim(), op: f.op === "below" ? "below" : "atLeast", value: n(f.value)! })),
   });
 
   const save = () => {
@@ -775,6 +813,37 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
           </Button>
         </div>
 
+        <div>
+          <span className="mb-1.5 block text-[13px] font-medium text-muted">Semester labels</span>
+          {flags.length === 0 && (
+            <p className="mb-2 text-xs text-faint">Optional: labels a semester’s {basis === "mark" ? "mean" : "GPA"} can earn, like Dean’s List or academic probation.</p>
+          )}
+          <div className="space-y-2">
+            {flags.map((f, i) => (
+              <div key={f.key} className="grid grid-cols-[1fr_96px_72px_28px] items-center gap-2">
+                <Input aria-label="Label" value={f.label} maxLength={40} placeholder="e.g. Dean’s List" onChange={(e) => setFlags(flags.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                <Select aria-label="When" value={f.op} onChange={(e) => setFlags(flags.map((x, j) => (j === i ? { ...x, op: e.target.value } : x)))}>
+                  <option value="atLeast">from</option>
+                  <option value="below">below</option>
+                </Select>
+                <Input
+                  aria-label={basis === "mark" ? "Mean mark" : "GPA"}
+                  inputMode="decimal"
+                  value={f.value}
+                  className={cn(!inRange(f.value, classMax) && "border-bad/70")}
+                  onChange={(e) => setFlags(flags.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
+                />
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${f.label || "label"}`} onClick={() => setFlags(flags.filter((_, j) => j !== i))}>
+                  <X size={14} />
+                </Button>
+              </div>
+            ))}
+          </div>
+          <Button variant="ghost" size="sm" className="mt-1 -ml-1 text-accent" onClick={() => setFlags([...flags, { key: uid(), label: "", op: "atLeast", value: "" }])}>
+            <Plus size={14} /> Add label
+          </Button>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="Pass mark">
             <Input inputMode="decimal" value={passMark} className={cn(!inRange(passMark, 100) && "border-bad/70")} onChange={(e) => setPassMark(e.target.value)} />
@@ -792,6 +861,17 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
             <span className="block text-xs text-faint">Many unis record a passed supplementary exam as the pass mark, whatever you scored.</span>
           </span>
         </label>
+        <div>
+          <span className="mb-1.5 block text-[13px] font-medium text-muted">When you retake a unit (tick “Supp / retake” on the new attempt)</span>
+          <Segmented<"replace" | "both">
+            value={retake}
+            onChange={setRetake}
+            options={[
+              { value: "replace", label: "New mark replaces the old" },
+              { value: "both", label: "Both count" },
+            ]}
+          />
+        </div>
       </div>
     </Modal>
   );
@@ -803,7 +883,7 @@ function SystemModal({ initial, onClose }: { initial: GradingSystem; onClose: ()
 export function ProfileGradesCard() {
   const data = useData()!;
   const s = data.grades.system;
-  const avg = s ? average(allResults(data.grades), s) : null;
+  const avg = s ? average(countedResults(data.grades, s), s) : null;
   const cls = s && avg?.value != null ? classOf(avg.value, s) : null;
   return (
     <Link href="/grades/" className="block">
