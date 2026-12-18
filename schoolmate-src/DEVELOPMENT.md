@@ -195,7 +195,10 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 
 **Study planner** (issue #6 item 5; the user picked these)
 - The app **drafts, you edit**: "Make me a draft" from preferences, then drag/resize/add/delete freely. "I'll build it
-  myself" starts from one block. Redo draft replaces unit + Flex blocks only (asks first); ticks stay.
+  myself" starts from one block. A draft is **previewed first** (the user asked: "you should decide if you wanna keep
+  it"): hours per unit + Flex, the week read-only (`StudyGrid readOnly`), Draft / Current plan toggle when redoing;
+  Keep it (`keepDraft`: replaces unit + Flex blocks, ticks stay), Change settings (opens with the draft's settings,
+  "New draft"), Discard (nothing saved, not even the settings).
 - Extra study time goes to **CATs/exams coming up** (Flex blocks), not to heavier units or weaker marks.
 - **"My own stuff"** (custom activities with an emoji) can go on the plan; the draft plans around them; not study.
 - **Tracking:** tick done + stats (hours this week, per unit) + 🔥 streak. Not tracked: activities.

@@ -5,7 +5,6 @@ import { BookOpen, Check, ChevronLeft, ChevronRight, Flame, NotebookPen, Pencil,
 import Link from "next/link";
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  applyDraft,
   clearStudyPlan,
   deleteActivity,
   deleteStudyBlock,
@@ -13,6 +12,7 @@ import {
   saveStudyBlock,
   saveStudyPrefs,
   deleteLog,
+  keepDraft,
   logSession,
   setDoneMinutes,
   setStudyChange,
@@ -26,6 +26,7 @@ import {
   activityOf,
   blockMins,
   defaultPrefs,
+  draftPlan,
   fmtMins,
   hhmm,
   isStudy,
@@ -36,6 +37,7 @@ import {
   templateClashes,
   weeklyMinutes,
   weekSummary,
+  type Draft,
   type StudyOcc,
 } from "@/lib/study";
 import type { AppData, DayIndex, StudyActivity, StudyBlock, StudyDone, StudyPrefs, StudyTime } from "@/lib/types";
@@ -62,6 +64,9 @@ export function StudyPage() {
   const [sessionKey, setSessionKey] = useState<{ key: string; date: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [logging, setLogging] = useState<LogTarget | null>(null);
+  // A draft being looked at: nothing is saved until you keep it.
+  const [preview, setPreview] = useState<{ draft: Draft; prefs: StudyPrefs } | null>(null);
+  const [compare, setCompare] = useState<"draft" | "current">("draft");
 
   if (!data.semester || !data.units.length) {
     return (
@@ -83,15 +88,102 @@ export function StudyPage() {
   const hasPlan = data.study.blocks.length > 0;
   const session = sessionKey ? studyOn(data, sessionKey.date).find((o) => o.key === sessionKey.key) ?? null : null;
 
-  const afterDraft = (wanted: number, placed: number, prefs: StudyPrefs) => {
-    const len = prefs.blockMins;
-    setNotice(
-      placed >= wanted
-        ? `✨ Planned ${fmtMins(placed * len)} a week around your classes. Drag blocks around in Edit plan to make it yours.`
-        : `Only ${fmtMins(placed * len)} of ${fmtMins(wanted * len)} fit around your classes. Try longer study hours, more days or more hours a day in Plan settings.`
-    );
-    setMode("week");
+  const onPreview = (draft: Draft, prefs: StudyPrefs) => {
+    setPreview({ draft, prefs });
+    setCompare("draft");
   };
+  const settingsModal = (
+    <PlanSettings data={data} initial={preview?.prefs} open={settingsOpen} onClose={() => setSettingsOpen(false)} onPreview={onPreview} />
+  );
+
+  if (preview) {
+    const { draft, prefs } = preview;
+    const len = prefs.blockMins;
+    const shown: AppData = compare === "draft" ? { ...data, study: { ...data.study, prefs, blocks: draft.blocks } } : data;
+    const study = draft.blocks.filter((b) => b.kind !== "activity");
+    const perUnit = data.units
+      .map((u) => ({ u, mins: study.filter((b) => b.kind === "unit" && b.unitId === u.id).reduce((n, b) => n + blockMins(b), 0) }))
+      .filter((x) => x.mins > 0);
+    const flexMins = study.filter((b) => b.kind === "flex").reduce((n, b) => n + blockMins(b), 0);
+    return (
+      <>
+        <Card className="border-accent/30 bg-accent/[0.04] p-4 sm:p-5">
+          <p className="text-[15px] font-semibold">Your draft ✨</p>
+          <p className="mt-1 text-[13.5px] text-muted">
+            {fmtMins(weeklyMinutes(draft.blocks))} a week in {plural(study.length, "block")}, around your classes
+            {data.study.activities.length ? " and your own stuff" : ""}.
+            {hasPlan ? " Your current plan stays until you keep this one." : " Nothing’s saved until you keep it."}
+          </p>
+          {draft.placed < draft.wanted && (
+            <p className="mt-2 text-[13px] text-warn">
+              Only {fmtMins(draft.placed * len)} of {fmtMins(draft.wanted * len)} fit. For more, try longer study hours, more days or more hours a day.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {perUnit.map(({ u, mins }) => (
+              <span key={u.id} className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 text-xs">
+                <span className="h-2 w-2 rounded-full" style={{ background: u.color }} />
+                <span className="font-mono text-muted">{u.code}</span>
+                <span className="tabular-nums">{fmtMins(mins)}</span>
+              </span>
+            ))}
+            {flexMins > 0 && (
+              <span className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1 text-xs">
+                <Shuffle size={11} /> <span className="text-muted">Flex</span> <span className="tabular-nums">{fmtMins(flexMins)}</span>
+              </span>
+            )}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                keepDraft(prefs, draft.blocks);
+                setPreview(null);
+                setMode("week");
+                setNotice(`✨ Kept: ${fmtMins(weeklyMinutes(draft.blocks))} a week. Drag blocks around in Edit plan to make it yours.`);
+              }}
+            >
+              <Check size={15} /> Keep it
+            </Button>
+            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
+              <Settings2 size={14} /> Change settings
+            </Button>
+            <Button variant="ghost" onClick={() => setPreview(null)}>
+              Discard
+            </Button>
+          </div>
+        </Card>
+        {hasPlan && (
+          <Segmented
+            className="mt-4"
+            value={compare}
+            onChange={setCompare}
+            options={[
+              { value: "draft", label: <>Draft</> },
+              { value: "current", label: <>Current plan</> },
+            ]}
+          />
+        )}
+        <div className="mt-3">
+          <StudyGrid
+            data={shown}
+            now={now}
+            mode="edit"
+            readOnly
+            weekIso={[0, 1, 2, 3, 4, 5, 6].map((d) => toISODate(addDays(anchor, d)))}
+            day={day}
+            setDay={setDay}
+            onSession={() => {}}
+            onLog={() => {}}
+            onBlock={() => {}}
+            onAdd={() => {}}
+          />
+        </div>
+        <Legend data={shown} mode="edit" shifted={false} />
+        {settingsModal}
+      </>
+    );
+  }
 
   if (!hasPlan) {
     return (
@@ -124,7 +216,7 @@ export function StudyPage() {
             </Button>
           </div>
         </Card>
-        <PlanSettings data={data} open={settingsOpen} onClose={() => setSettingsOpen(false)} onDrafted={afterDraft} />
+        {settingsModal}
       </>
     );
   }
@@ -209,7 +301,7 @@ export function StudyPage() {
 
       <Legend data={data} mode={mode} shifted={mode === "week" && studyBetween(data, weekIso[0], weekIso[6]).some((o) => o.status === "shifted")} />
 
-      <PlanSettings data={data} open={settingsOpen} onClose={() => setSettingsOpen(false)} onDrafted={afterDraft} />
+      {settingsModal}
       {editing && <BlockEditor data={data} block={editing.block} isNew={editing.isNew} onClose={() => setEditing(null)} />}
       {logging && <LogModal data={data} target={logging} onClose={() => setLogging(null)} />}
       {session && (
@@ -335,10 +427,13 @@ function StudyGrid({
   onLog,
   onBlock,
   onAdd,
+  readOnly = false,
 }: {
   data: AppData;
   now: Date;
   mode: Mode;
+  /** Looking at a draft: no adding, dragging or opening blocks. */
+  readOnly?: boolean;
   weekIso: string[];
   day: DayIndex;
   setDay: (d: DayIndex) => void;
@@ -454,9 +549,9 @@ function StudyGrid({
           colRefs.current[d] = el;
         }}
         data-day={d}
-        className={cn("relative border-l border-line", isToday && "bg-accent/[0.03]", single && "border-l-0", mode === "edit" && "cursor-copy")}
+        className={cn("relative border-l border-line", isToday && "bg-accent/[0.03]", single && "border-l-0", mode === "edit" && !readOnly && "cursor-copy")}
         onClick={(e) => {
-          if (mode !== "edit" || e.target !== e.currentTarget) return;
+          if (mode !== "edit" || readOnly || e.target !== e.currentTarget) return;
           const r = e.currentTarget.getBoundingClientRect();
           const mins = minH * 60 + ((e.clientY - r.top) / HOUR_PX) * 60;
           onAdd(d, Math.floor(mins / 30) * 30);
@@ -518,6 +613,7 @@ function StudyGrid({
                     dragging={drag?.id === b.id}
                     top={top(live.start)}
                     height={height(live.start, live.end)}
+                    readOnly={readOnly}
                     onDown={(e, kind) => onDown(e, b, kind)}
                     onOpen={() => onBlock(b)}
                   />
@@ -698,6 +794,7 @@ function BlockBox({
   b,
   clash,
   half,
+  readOnly,
   dragging,
   top,
   height,
@@ -708,6 +805,7 @@ function BlockBox({
   b: StudyBlock;
   clash: boolean;
   half: boolean;
+  readOnly: boolean;
   dragging: boolean;
   top: number;
   height: number;
@@ -721,10 +819,11 @@ function BlockBox({
       tabIndex={0}
       aria-label={`${l.code} ${DAYS[b.day]} ${fmtRange(b.start, b.end)}. Drag to move.`}
       data-block={b.id}
-      onPointerDown={(e) => onDown(e, "move")}
-      onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      onPointerDown={readOnly ? undefined : (e) => onDown(e, "move")}
+      onKeyDown={readOnly ? undefined : (e) => e.key === "Enter" && onOpen()}
       className={cn(
-        "absolute z-[1] cursor-grab touch-none overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left select-none",
+        "absolute z-[1] overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left select-none",
+        readOnly ? "cursor-default" : "cursor-grab touch-none",
         half ? "right-1 left-1/2 ml-0.5" : "inset-x-1",
         b.kind === "flex" && "border-dashed",
         dragging && "z-20 cursor-grabbing shadow-lg shadow-black/40 brightness-125",
@@ -740,7 +839,7 @@ function BlockBox({
       <div
         aria-hidden
         data-resize
-        onPointerDown={(e) => onDown(e, "resize")}
+        onPointerDown={readOnly ? undefined : (e) => onDown(e, "resize")}
         className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-end justify-center pb-0.5"
       >
         <span className="h-[3px] w-6 rounded-full bg-fg/30" />
@@ -1040,40 +1139,38 @@ function BlockEditor({ data, block, isNew, onClose }: { data: AppData; block: St
 
 const BLOCK_LENGTHS = [45, 60, 90, 120];
 
-function PlanSettings({
-  data,
-  open,
-  onClose,
-  onDrafted,
-}: {
+type PlanSettingsProps = {
   data: AppData;
-  open: boolean;
+  /** Settings of the draft being looked at (changing them makes a new draft). */
+  initial?: StudyPrefs;
   onClose: () => void;
-  onDrafted: (wanted: number, placed: number, prefs: StudyPrefs) => void;
-}) {
+  /** A draft was made: show it, so you can keep it or not. */
+  onPreview: (draft: Draft, prefs: StudyPrefs) => void;
+};
+
+function PlanSettings({ open, ...props }: PlanSettingsProps & { open: boolean }) {
   if (!open) return null;
-  return <PlanSettingsForm data={data} onClose={onClose} onDrafted={onDrafted} />;
+  return <PlanSettingsForm {...props} />;
 }
 
-function PlanSettingsForm({ data, onClose, onDrafted }: { data: AppData; onClose: () => void; onDrafted: (wanted: number, placed: number, prefs: StudyPrefs) => void }) {
-  const [p, setP] = useState<StudyPrefs>(() => data.study.prefs ?? defaultPrefs(data.units.length));
+function PlanSettingsForm({ data, initial, onClose, onPreview }: PlanSettingsProps) {
+  const [p, setP] = useState<StudyPrefs>(() => initial ?? data.study.prefs ?? defaultPrefs(data.units.length));
   const hasPlan = data.study.blocks.some((b) => b.kind !== "activity");
+  const previewing = !!initial;
   const setWindow = (d: number, w: StudyPrefs["windows"][number]) => setP({ ...p, windows: p.windows.map((x, i) => (i === d ? w : x)) });
   const draft = () => {
-    if (hasPlan && !confirm("Redo the draft? Your study blocks are replaced (ticks you made stay). Your own stuff stays where it is.")) return;
-    const r = applyDraft(p);
     onClose();
-    onDrafted(r.wanted, r.placed, p);
+    onPreview(draftPlan(data, p), p);
   };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={hasPlan ? "Plan settings" : "Make me a draft"}
+      title={previewing ? "Draft settings" : hasPlan ? "Plan settings" : "Make me a draft"}
       footer={
         <>
-          {hasPlan && (
+          {hasPlan && !previewing && (
             <Button
               variant="ghost"
               size="sm"
@@ -1088,7 +1185,7 @@ function PlanSettingsForm({ data, onClose, onDrafted }: { data: AppData; onClose
               <Trash2 size={14} /> Delete plan
             </Button>
           )}
-          {hasPlan && (
+          {hasPlan && !previewing && (
             <Button
               variant="outline"
               onClick={() => {
@@ -1100,7 +1197,7 @@ function PlanSettingsForm({ data, onClose, onDrafted }: { data: AppData; onClose
             </Button>
           )}
           <Button variant="primary" onClick={draft} disabled={p.hoursPerWeek <= 0 || !p.windows.some(Boolean)}>
-            <Sparkles size={14} /> {hasPlan ? "Redo draft" : "Make my draft"}
+            <Sparkles size={14} /> {previewing ? "New draft" : hasPlan ? "Redo draft" : "Make my draft"}
           </Button>
         </>
       }
@@ -1214,7 +1311,7 @@ function PlanSettingsForm({ data, onClose, onDrafted }: { data: AppData; onClose
             </ul>
           </div>
         )}
-        {!hasPlan && <p className="text-xs text-faint">You can change everything after: drag blocks, add your own stuff, or redo the draft.</p>}
+        <p className="text-xs text-faint">You’ll see the draft first and decide if you keep it{hasPlan ? ": your current plan stays until you do" : ""}.</p>
       </div>
     </Modal>
   );

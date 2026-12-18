@@ -41,10 +41,35 @@ const store = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sch
   await dlg.locator('> div').last().screenshot({ path: `${OUT}/s2-settings.png` });
   await dlg.locator('button:has-text("Make my draft")').click();
   let main = await page.locator('main').innerText();
-  pass(main.includes('Planned 10h a week around your classes'), 'draft made: "Planned 10h a week"');
-  pass(/0m\s*of 10h studied/.test(main), 'stats: 0m of 10h studied');
   let d = await store(page);
+  pass(main.includes('Your draft') && main.includes('10h a week in 10 blocks') && !(d.study?.blocks ?? []).length, 'draft shown first: "10h a week in 10 blocks", nothing saved yet');
+  await page.screenshot({ path: `${OUT}/s2b-draft-preview.png`, fullPage: true });
+  await page.click('button:has-text("Discard")');
+  pass((await page.locator('main').innerText()).includes('Make a study timetable') && !((await store(page)).study?.blocks ?? []).length, 'Discard: back to the start, nothing saved');
+  await page.click('button:has-text("Make me a draft")');
+  await dlg.locator('button:has-text("Make my draft")').click();
+  await page.click('button:has-text("Keep it")');
+  main = await page.locator('main').innerText();
+  pass(main.includes('Kept: 10h a week'), 'Keep it: "Kept: 10h a week"');
+  pass(/0m\s*of 10h studied/.test(main), 'stats: 0m of 10h studied');
+  d = await store(page);
   pass(d.study.blocks.length === 10 && d.study.blocks.filter((x) => x.kind === 'flex').length === 3, '10 blocks, 3 of them Flex');
+  // Redo with other settings: compare with the current plan, then discard it: the plan stays as it was.
+  const kept = JSON.stringify(d.study.blocks);
+  await page.click('button:has-text("Plan settings")');
+  await dlg.locator('button:text-is("Evening")').click();
+  await dlg.locator('button:has-text("Redo draft")').click();
+  main = await page.locator('main').innerText();
+  pass(main.includes('Your current plan stays until you keep this one') && JSON.stringify((await store(page)).study.blocks) === kept, 'redo: the draft is shown, the plan is untouched');
+  const draftText = await page.locator('main .md\\:hidden').innerText();
+  await page.click('button:text-is("Current plan")');
+  pass((await page.locator('main .md\\:hidden').innerText()) !== draftText, '"Current plan" shows the plan you have, "Draft" the new one');
+  await page.click('button:text-is("Draft")');
+  await page.click('button:has-text("Change settings")');
+  pass((await dlg.innerText()).includes('Draft settings') && (await dlg.locator('button:text-is("Evening")').getAttribute('class')).includes('bg-surface-3'), 'Change settings opens the draft\'s settings (Evening)');
+  await dlg.locator('button[aria-label=Close]').click();
+  await page.click('button:has-text("Discard")');
+  pass(JSON.stringify((await store(page)).study.blocks) === kept && (await page.locator('main').innerText()).includes('This week'), 'Discard: the plan is exactly as before');
   await page.screenshot({ path: `${OUT}/s3-week-phone.png`, fullPage: true });
 
   // Flex blocks before the CAT go to SCS 111 (the Today card / the sheet say why).

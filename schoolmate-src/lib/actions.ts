@@ -2,7 +2,7 @@
 
 import { absenceKey, type Occurrence } from "./schedule";
 import type { Absence, Break, ClassException, ExtraClass, GradeTerm, Grades, Semester, GradingSystem, Profile, Result, SchoolEvent, Slot, Study, StudyActivity, StudyBlock, StudyChange, StudyPrefs, Target, Unit } from "./types";
-import { blockMins, draftPlan, type StudyOcc } from "./study";
+import { blockMins, type StudyOcc } from "./study";
 import { currentTerm, EMPTY_GRADES, matchPreset, sortBands, sortClasses } from "./grades";
 import { EMPTY_PROFILE } from "./profile";
 import { getData, setData, update } from "./store";
@@ -291,14 +291,15 @@ function setStudy(fn: (s: Study) => Partial<Study>) {
   update((d) => ({ study: { ...d.study, ...fn(d.study) } }));
 }
 
-/** Make (or redo) the draft: your own activity blocks stay, unit and Flex blocks are replaced. */
-export function applyDraft(prefs: StudyPrefs) {
-  const draft = draftPlan(getData(), prefs);
+/**
+ * Keep a draft you previewed (from `draftPlan`): it replaces the plan. Your own activity blocks were kept in the
+ * draft; one-off changes to blocks that are gone go too (ticks stay).
+ */
+export function keepDraft(prefs: StudyPrefs, blocks: StudyBlock[]) {
   setStudy((s) => {
-    const ids = new Set(draft.blocks.map((b) => b.id));
-    return { prefs, blocks: draft.blocks, changes: s.changes.filter((c) => ids.has(c.blockId)) };
+    const ids = new Set(blocks.map((b) => b.id));
+    return { prefs, blocks, changes: s.changes.filter((c) => ids.has(c.blockId)) };
   });
-  return draft;
 }
 
 export function saveStudyPrefs(prefs: StudyPrefs) {
