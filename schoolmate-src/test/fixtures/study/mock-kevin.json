@@ -1,0 +1,1066 @@
+{
+  "_notes": "Mock data for the Schoolmate study planner. Fictional student (Kevin, Y3S2). Days 0=Mon..6=Sun, times 24h HH:mm. 'expected' is generated from the rules you gave.",
+  "today": "2027-01-21",
+  "computeRange": {
+    "startDate": "2027-01-04",
+    "endDate": "2027-01-24"
+  },
+  "semester": {
+    "name": "Y3S2 2026/2027",
+    "startDate": "2027-01-07",
+    "endDate": "2027-04-30",
+    "pauseOnBreaks": true,
+    "breaks": [
+      {
+        "name": "Mid-semester reading days",
+        "startDate": "2027-01-18",
+        "endDate": "2027-01-19"
+      }
+    ]
+  },
+  "units": [
+    {
+      "id": "u1",
+      "code": "SCS 302",
+      "name": "Machine Learning",
+      "current": true
+    },
+    {
+      "id": "u2",
+      "code": "SCS 304",
+      "name": "Computer Security",
+      "current": true
+    },
+    {
+      "id": "u3",
+      "code": "SCS 306",
+      "name": "Cloud Computing",
+      "current": true
+    },
+    {
+      "id": "u4",
+      "code": "SCS 308",
+      "name": "Software Project Management",
+      "current": true
+    },
+    {
+      "id": "u5",
+      "code": "SCS 310",
+      "name": "Embedded Systems",
+      "current": true
+    },
+    {
+      "id": "u6",
+      "code": "SCS 303",
+      "name": "Compiler Construction",
+      "current": false
+    }
+  ],
+  "timetable": [
+    {
+      "id": "c1",
+      "unitId": "u1",
+      "day": 0,
+      "start": "08:00",
+      "end": "10:00",
+      "label": "ML lecture"
+    },
+    {
+      "id": "c2",
+      "unitId": "u2",
+      "day": 0,
+      "start": "14:00",
+      "end": "16:00",
+      "label": "Security lecture"
+    },
+    {
+      "id": "c3",
+      "unitId": "u3",
+      "day": 1,
+      "start": "09:00",
+      "end": "11:00",
+      "label": "Cloud lecture"
+    },
+    {
+      "id": "c4",
+      "unitId": "u4",
+      "day": 1,
+      "start": "11:00",
+      "end": "13:00",
+      "label": "SPM lecture"
+    },
+    {
+      "id": "c5",
+      "unitId": "u5",
+      "day": 2,
+      "start": "10:00",
+      "end": "13:00",
+      "label": "Embedded lecture"
+    },
+    {
+      "id": "c6",
+      "unitId": "u1",
+      "day": 2,
+      "start": "14:00",
+      "end": "16:00",
+      "label": "ML lab"
+    },
+    {
+      "id": "c7",
+      "unitId": "u2",
+      "day": 3,
+      "start": "08:00",
+      "end": "10:00",
+      "label": "Security lab"
+    },
+    {
+      "id": "c8",
+      "unitId": "u3",
+      "day": 3,
+      "start": "15:00",
+      "end": "17:00",
+      "label": "Cloud lab"
+    },
+    {
+      "id": "c9",
+      "unitId": "u4",
+      "day": 4,
+      "start": "14:00",
+      "end": "16:30",
+      "label": "SPM tutorial"
+    }
+  ],
+  "classChanges": [
+    {
+      "id": "cc1",
+      "type": "extra",
+      "unitId": "u4",
+      "date": "2027-01-09",
+      "start": "15:30",
+      "end": "15:45",
+      "note": "15-min project consult (touches b08 and b09, no overlap)"
+    },
+    {
+      "id": "cc2",
+      "type": "moved",
+      "classId": "c3",
+      "fromDate": "2027-01-12",
+      "date": "2027-01-12",
+      "start": "14:30",
+      "end": "16:30",
+      "note": "Cloud lecture moved to the afternoon"
+    },
+    {
+      "id": "cc3",
+      "type": "extra",
+      "unitId": "u5",
+      "date": "2027-01-14",
+      "start": "17:30",
+      "end": "19:00",
+      "note": "Embedded make-up class"
+    },
+    {
+      "id": "cc4",
+      "type": "extra",
+      "unitId": "u2",
+      "date": "2027-01-15",
+      "start": "18:00",
+      "end": "19:00",
+      "note": "Security guest talk (hits Gym)"
+    },
+    {
+      "id": "cc5",
+      "type": "moved",
+      "classId": "c6",
+      "fromDate": "2027-01-20",
+      "date": "2027-01-20",
+      "start": "19:00",
+      "end": "21:00",
+      "note": "ML lab moved to the evening"
+    },
+    {
+      "id": "cc6",
+      "type": "cancelled",
+      "classId": "c9",
+      "date": "2027-01-22",
+      "note": "SPM tutorial cancelled"
+    },
+    {
+      "id": "cc7",
+      "type": "extra",
+      "unitId": "u1",
+      "date": "2027-01-24",
+      "start": "10:00",
+      "end": "11:30",
+      "note": "ML Sunday revision class"
+    }
+  ],
+  "tests": [
+    {
+      "id": "t1",
+      "unitId": "u5",
+      "type": "cat",
+      "title": "Embedded CAT 1",
+      "date": "2027-01-26",
+      "time": "10:00",
+      "done": false
+    },
+    {
+      "id": "t2",
+      "unitId": "u3",
+      "type": "cat",
+      "title": "Cloud take-home CAT",
+      "date": "2027-01-25",
+      "time": "23:59",
+      "done": false,
+      "takeHome": true,
+      "releaseDate": "2027-01-18"
+    },
+    {
+      "id": "t3",
+      "unitId": "u2",
+      "type": "cat",
+      "title": "Security CAT 1",
+      "date": "2027-01-25",
+      "time": "14:00",
+      "done": false
+    },
+    {
+      "id": "t4",
+      "unitId": "u1",
+      "type": "cat",
+      "title": "ML CAT 1",
+      "date": "2027-01-27",
+      "time": "14:00",
+      "done": false
+    },
+    {
+      "id": "t5",
+      "unitId": "u6",
+      "type": "exam",
+      "title": "Compiler Construction supp exam",
+      "date": "2027-01-15",
+      "time": "09:00",
+      "done": false
+    },
+    {
+      "id": "t6",
+      "unitId": "u4",
+      "type": "cat",
+      "title": "SPM CAT 1",
+      "date": "2027-01-22",
+      "time": "14:00",
+      "done": true
+    },
+    {
+      "id": "t7",
+      "unitId": "u1",
+      "type": "exam",
+      "title": "ML practical exam",
+      "date": "2027-01-22",
+      "time": "09:00",
+      "done": false
+    },
+    {
+      "id": "t8",
+      "unitId": "u4",
+      "type": "cat",
+      "title": "SPM online CAT 2",
+      "date": "2027-01-23",
+      "time": "16:00",
+      "done": false,
+      "takeHome": true,
+      "releaseDate": "2027-01-18"
+    }
+  ],
+  "studySettings": {
+    "gapMins": 15,
+    "windows": {
+      "0": {
+        "start": "16:30",
+        "end": "21:00"
+      },
+      "1": {
+        "start": "14:00",
+        "end": "21:00"
+      },
+      "2": {
+        "start": "17:00",
+        "end": "21:00"
+      },
+      "3": {
+        "start": "18:00",
+        "end": "22:00"
+      },
+      "4": {
+        "start": "14:00",
+        "end": "17:00"
+      },
+      "5": {
+        "start": "09:00",
+        "end": "17:00"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "b01",
+      "kind": "unit",
+      "unitId": "u1",
+      "day": 0,
+      "start": "16:30",
+      "end": "17:30"
+    },
+    {
+      "id": "b02",
+      "kind": "unit",
+      "unitId": "u2",
+      "day": 0,
+      "start": "19:45",
+      "end": "20:45"
+    },
+    {
+      "id": "b03",
+      "kind": "unit",
+      "unitId": "u3",
+      "day": 1,
+      "start": "14:00",
+      "end": "15:30"
+    },
+    {
+      "id": "b04",
+      "kind": "flex",
+      "unitId": null,
+      "day": 1,
+      "start": "16:00",
+      "end": "17:30"
+    },
+    {
+      "id": "b05",
+      "kind": "unit",
+      "unitId": "u4",
+      "day": 2,
+      "start": "19:45",
+      "end": "20:45"
+    },
+    {
+      "id": "b06",
+      "kind": "unit",
+      "unitId": "u5",
+      "day": 3,
+      "start": "18:00",
+      "end": "19:30"
+    },
+    {
+      "id": "b07",
+      "kind": "flex",
+      "unitId": null,
+      "day": 3,
+      "start": "19:45",
+      "end": "20:45"
+    },
+    {
+      "id": "b11",
+      "kind": "unit",
+      "unitId": "u5",
+      "day": 4,
+      "start": "16:00",
+      "end": "17:00"
+    },
+    {
+      "id": "b08",
+      "kind": "unit",
+      "unitId": "u1",
+      "day": 5,
+      "start": "14:00",
+      "end": "15:30"
+    },
+    {
+      "id": "b09",
+      "kind": "flex",
+      "unitId": null,
+      "day": 5,
+      "start": "15:45",
+      "end": "17:00"
+    },
+    {
+      "id": "b10",
+      "kind": "unit",
+      "unitId": "u2",
+      "day": 6,
+      "start": "10:00",
+      "end": "11:30"
+    },
+    {
+      "id": "a01",
+      "kind": "activity",
+      "label": "Gym",
+      "day": 0,
+      "start": "18:00",
+      "end": "19:30"
+    },
+    {
+      "id": "a02",
+      "kind": "activity",
+      "label": "Gym",
+      "day": 2,
+      "start": "18:00",
+      "end": "19:30"
+    },
+    {
+      "id": "a03",
+      "kind": "activity",
+      "label": "Gym",
+      "day": 4,
+      "start": "18:00",
+      "end": "19:30"
+    },
+    {
+      "id": "a04",
+      "kind": "activity",
+      "label": "Work (part-time)",
+      "day": 5,
+      "start": "09:00",
+      "end": "13:00"
+    }
+  ],
+  "overrides": [
+    {
+      "date": "2027-01-16",
+      "blockId": "b08",
+      "action": "skip"
+    },
+    {
+      "date": "2027-01-17",
+      "blockId": "b10",
+      "action": "swap",
+      "unitId": "u4"
+    },
+    {
+      "date": "2027-01-21",
+      "blockId": "b07",
+      "action": "swap",
+      "unitId": "u5"
+    }
+  ],
+  "ticks": [
+    {
+      "date": "2027-01-05",
+      "blockId": null,
+      "unitId": "u3",
+      "minutes": 180,
+      "note": "reading before the semester started"
+    },
+    {
+      "date": "2027-01-07",
+      "blockId": "b06",
+      "unitId": "u5",
+      "minutes": 90
+    },
+    {
+      "date": "2027-01-07",
+      "blockId": "b07",
+      "unitId": "u4",
+      "minutes": 60
+    },
+    {
+      "date": "2027-01-14",
+      "blockId": "b07",
+      "unitId": "u1",
+      "minutes": 60
+    },
+    {
+      "date": "2027-01-15",
+      "blockId": "b11",
+      "unitId": "u5",
+      "minutes": 45
+    },
+    {
+      "date": "2027-01-16",
+      "blockId": "b09",
+      "unitId": "u2",
+      "minutes": 75
+    },
+    {
+      "date": "2027-01-17",
+      "blockId": "b10",
+      "unitId": "u4",
+      "minutes": 90
+    },
+    {
+      "date": "2027-01-19",
+      "blockId": null,
+      "unitId": "u3",
+      "minutes": 45,
+      "note": "studied on a break day, no block"
+    },
+    {
+      "date": "2027-01-20",
+      "blockId": "b05",
+      "unitId": "u4",
+      "minutes": 60
+    }
+  ],
+  "draftScenarios": [
+    {
+      "id": "draftA",
+      "hoursPerWeek": 10,
+      "blockMins": 60,
+      "maxPerDay": 2.5,
+      "flexOn": true
+    },
+    {
+      "id": "draftB",
+      "hoursPerWeek": 4,
+      "blockMins": 45,
+      "maxPerDay": 1,
+      "flexOn": true
+    },
+    {
+      "id": "draftC",
+      "hoursPerWeek": 9,
+      "blockMins": 90,
+      "maxPerDay": 3,
+      "flexOn": false
+    }
+  ],
+  "expected": {
+    "sessions": [
+      {
+        "date": "2027-01-07",
+        "blockId": "b06",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-07",
+        "blockId": "b07",
+        "kind": "flex",
+        "unitId": "u4",
+        "start": "19:45",
+        "end": "20:45",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-08",
+        "blockId": "b11",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "16:00",
+        "end": "17:00",
+        "status": "clash",
+        "clashWith": [
+          "c9"
+        ],
+        "reason": "overlaps a regular class"
+      },
+      {
+        "date": "2027-01-08",
+        "blockId": "a03",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-09",
+        "blockId": "a04",
+        "kind": "activity",
+        "unitId": null,
+        "start": "09:00",
+        "end": "13:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-09",
+        "blockId": "b08",
+        "kind": "unit",
+        "unitId": "u1",
+        "start": "14:00",
+        "end": "15:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-09",
+        "blockId": "b09",
+        "kind": "flex",
+        "unitId": "u1",
+        "start": "15:45",
+        "end": "17:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-10",
+        "blockId": "b10",
+        "kind": "unit",
+        "unitId": "u2",
+        "start": "10:00",
+        "end": "11:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-11",
+        "blockId": "b01",
+        "kind": "unit",
+        "unitId": "u1",
+        "start": "16:30",
+        "end": "17:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-11",
+        "blockId": "a01",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-11",
+        "blockId": "b02",
+        "kind": "unit",
+        "unitId": "u2",
+        "start": "19:45",
+        "end": "20:45",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-12",
+        "blockId": "b03",
+        "kind": "unit",
+        "unitId": "u3",
+        "start": "17:30",
+        "end": "19:00",
+        "status": "shifted",
+        "shiftedFrom": "14:00-15:30",
+        "shiftedBecauseOf": [
+          "cc2"
+        ]
+      },
+      {
+        "date": "2027-01-12",
+        "blockId": "b04",
+        "kind": "flex",
+        "unitId": "u1",
+        "start": "19:00",
+        "end": "20:30",
+        "status": "shifted",
+        "shiftedFrom": "16:00-17:30",
+        "shiftedBecauseOf": [
+          "cc2"
+        ]
+      },
+      {
+        "date": "2027-01-13",
+        "blockId": "a02",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-13",
+        "blockId": "b05",
+        "kind": "unit",
+        "unitId": "u4",
+        "start": "19:45",
+        "end": "20:45",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-14",
+        "blockId": "b06",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "18:00",
+        "end": "19:30",
+        "status": "clash",
+        "clashWith": [
+          "cc3"
+        ],
+        "reason": "overlaps moved/extra class but no free slot"
+      },
+      {
+        "date": "2027-01-14",
+        "blockId": "b07",
+        "kind": "flex",
+        "unitId": "u1",
+        "start": "19:45",
+        "end": "20:45",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-15",
+        "blockId": "b11",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "16:00",
+        "end": "17:00",
+        "status": "clash",
+        "clashWith": [
+          "c9"
+        ],
+        "reason": "overlaps a regular class"
+      },
+      {
+        "date": "2027-01-15",
+        "blockId": "a03",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "clash",
+        "clashWith": [
+          "cc4"
+        ],
+        "reason": "activity overlaps a class"
+      },
+      {
+        "date": "2027-01-16",
+        "blockId": "a04",
+        "kind": "activity",
+        "unitId": null,
+        "start": "09:00",
+        "end": "13:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-16",
+        "blockId": "b08",
+        "kind": "unit",
+        "unitId": "u1",
+        "start": "14:00",
+        "end": "15:30",
+        "status": "skipped"
+      },
+      {
+        "date": "2027-01-16",
+        "blockId": "b09",
+        "kind": "flex",
+        "unitId": "u2",
+        "start": "15:45",
+        "end": "17:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-17",
+        "blockId": "b10",
+        "kind": "unit",
+        "unitId": "u4",
+        "start": "10:00",
+        "end": "11:30",
+        "swapped": true,
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-20",
+        "blockId": "a02",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "clash",
+        "clashWith": [
+          "cc5"
+        ],
+        "reason": "activity overlaps a class"
+      },
+      {
+        "date": "2027-01-20",
+        "blockId": "b05",
+        "kind": "unit",
+        "unitId": "u4",
+        "start": "17:00",
+        "end": "18:00",
+        "status": "shifted",
+        "shiftedFrom": "19:45-20:45",
+        "shiftedBecauseOf": [
+          "cc5"
+        ]
+      },
+      {
+        "date": "2027-01-21",
+        "blockId": "b06",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-21",
+        "blockId": "b07",
+        "kind": "flex",
+        "unitId": "u5",
+        "start": "19:45",
+        "end": "20:45",
+        "swapped": true,
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-22",
+        "blockId": "b11",
+        "kind": "unit",
+        "unitId": "u5",
+        "start": "16:00",
+        "end": "17:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-22",
+        "blockId": "a03",
+        "kind": "activity",
+        "unitId": null,
+        "start": "18:00",
+        "end": "19:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-23",
+        "blockId": "a04",
+        "kind": "activity",
+        "unitId": null,
+        "start": "09:00",
+        "end": "13:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-23",
+        "blockId": "b08",
+        "kind": "unit",
+        "unitId": "u1",
+        "start": "14:00",
+        "end": "15:30",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-23",
+        "blockId": "b09",
+        "kind": "flex",
+        "unitId": "u3",
+        "start": "15:45",
+        "end": "17:00",
+        "status": "planned"
+      },
+      {
+        "date": "2027-01-24",
+        "blockId": "b10",
+        "kind": "unit",
+        "unitId": "u2",
+        "start": "08:15",
+        "end": "09:45",
+        "status": "shifted",
+        "shiftedFrom": "10:00-11:30",
+        "shiftedBecauseOf": [
+          "cc7"
+        ]
+      }
+    ],
+    "flexPicks": [
+      {
+        "date": "2027-01-07",
+        "blockId": "b07",
+        "unitId": "u4",
+        "why": {
+          "rule": "no test - fewest minutes this week",
+          "weekMinutesSoFar": {
+            "u1": 90,
+            "u2": 90,
+            "u3": 0,
+            "u4": 0,
+            "u5": 150
+          },
+          "tieBrokenByDoneEver": {
+            "u3": 225,
+            "u4": 210
+          }
+        }
+      },
+      {
+        "date": "2027-01-09",
+        "blockId": "b09",
+        "unitId": "u1",
+        "why": {
+          "rule": "test pull",
+          "winner": "t7",
+          "pull": 3.0,
+          "allPulls": {
+            "t7": 3.0
+          }
+        }
+      },
+      {
+        "date": "2027-01-12",
+        "blockId": "b04",
+        "unitId": "u1",
+        "why": {
+          "rule": "test pull",
+          "winner": "t7",
+          "pull": 7.5,
+          "allPulls": {
+            "t1": 1.0,
+            "t3": 2.0,
+            "t7": 7.5
+          }
+        }
+      },
+      {
+        "date": "2027-01-14",
+        "blockId": "b07",
+        "unitId": "u1",
+        "why": {
+          "rule": "test pull",
+          "winner": "t7",
+          "pull": 5.25,
+          "allPulls": {
+            "t1": 3.0,
+            "t3": 4.0,
+            "t4": 1.0,
+            "t7": 5.25
+          }
+        }
+      },
+      {
+        "date": "2027-01-16",
+        "blockId": "b09",
+        "unitId": "u2",
+        "why": {
+          "rule": "test pull",
+          "winner": "t3",
+          "pull": 6.0,
+          "allPulls": {
+            "t1": 5.0,
+            "t3": 6.0,
+            "t4": 1.333,
+            "t7": 4.5
+          }
+        }
+      },
+      {
+        "date": "2027-01-23",
+        "blockId": "b09",
+        "unitId": "u3",
+        "why": {
+          "rule": "test pull",
+          "winner": "t2",
+          "pull": 13.0,
+          "allPulls": {
+            "t1": 12.0,
+            "t2": 13.0,
+            "t3": 13.0,
+            "t4": 11.0
+          },
+          "tieBrokenByListOrder": [
+            "t2",
+            "t3"
+          ]
+        }
+      }
+    ],
+    "weeklyStats": {
+      "2027-01-04": {
+        "plannedMins": 465,
+        "doneMins": 330
+      },
+      "2027-01-11": {
+        "plannedMins": 735,
+        "doneMins": 270
+      },
+      "2027-01-18": {
+        "plannedMins": 525,
+        "doneMins": 105
+      }
+    },
+    "streak": {
+      "value": 6,
+      "walk": [
+        "2027-01-21: today, no tick yet - skipped",
+        "2027-01-20: +1",
+        "2027-01-19: +1",
+        "2027-01-18: nothing planned - skipped",
+        "2027-01-17: +1",
+        "2027-01-16: +1",
+        "2027-01-15: +1",
+        "2027-01-14: +1",
+        "2027-01-13: planned, no tick - streak ends"
+      ]
+    },
+    "drafts": {
+      "draftA": {
+        "wanted": 10,
+        "perDayCap": 2,
+        "placed": 9,
+        "flexCount": 2,
+        "mostBlocksOnOneDay": 2,
+        "daysWithNoBlocks": [
+          4,
+          6
+        ],
+        "_capacityPerDay": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 2,
+          "4": 0,
+          "5": 2,
+          "6": 0
+        }
+      },
+      "draftB": {
+        "wanted": 5,
+        "perDayCap": 1,
+        "placed": 5,
+        "flexCount": 0,
+        "mostBlocksOnOneDay": 1,
+        "daysWithNoBlocks": [
+          4,
+          6
+        ],
+        "_capacityPerDay": {
+          "0": 1,
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 0,
+          "5": 1,
+          "6": 0
+        }
+      },
+      "draftC": {
+        "wanted": 6,
+        "perDayCap": 2,
+        "placed": 6,
+        "flexCount": 0,
+        "mostBlocksOnOneDay": 2,
+        "daysWithNoBlocks": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "_capacityPerDay": {
+          "0": 0,
+          "1": 2,
+          "2": 0,
+          "3": 2,
+          "4": 0,
+          "5": 2,
+          "6": 0
+        }
+      }
+    },
+    "_assumptionsWhereRulesWereVague": [
+      "Done minutes 'ever' = all ticks. The one done-ever tie (01-07) gives the same answer if you only count ticks before that date.",
+      "The same-day test check in Flex picking uses the block's usual end time, not a shifted one. No shifted Flex session has a same-day test, so it doesn't matter here.",
+      "When shifting, 'the day's other blocks' includes activities.",
+      "Clash sessions still count as planned study for stats and the streak.",
+      "Flex ticks carry the unitId of the unit that was picked."
+    ]
+  }
+}

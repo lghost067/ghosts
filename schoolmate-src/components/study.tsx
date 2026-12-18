@@ -426,6 +426,14 @@ function StudyGrid({
         ? classes.filter((o) => o.date === iso).map((o) => ({ key: o.key, unitId: o.unitId, start: o.start, end: o.end, kind: o.kind }))
         : slots.filter((s) => s.day === d).map((s) => ({ key: s.id, unitId: s.unitId, start: s.start, end: s.end, kind: s.kind }));
     const w = prefs.windows[d];
+    // A block on top of a class: both get half the width, class on the left, so neither hides the other.
+    const mins = (x: { start: string; end: string }) => [minutesOf(x.start), minutesOf(x.end)] as const;
+    const hit = (a: { start: string; end: string }, b: { start: string; end: string }) => mins(a)[0] < mins(b)[1] && mins(b)[0] < mins(a)[1];
+    const items: { start: string; end: string }[] =
+      mode === "week"
+        ? sessions.filter((o) => o.date === iso && o.status !== "skipped")
+        : data.study.blocks.filter((b) => (drag?.id === b.id ? drag.day : b.day) === d).map((b) => (drag?.id === b.id ? { ...b, ...drag } : b));
+    const onClass = (x: { start: string; end: string }) => dayClasses.some((c) => hit(c, x));
     return (
       <div
         key={d}
@@ -467,7 +475,10 @@ function StudyGrid({
           return (
             <div
               key={c.key}
-              className="pointer-events-none absolute inset-x-1 overflow-hidden rounded-md border border-dashed border-line-strong bg-surface-3/60 px-1.5 py-1"
+              className={cn(
+                "pointer-events-none absolute overflow-hidden rounded-md border border-dashed border-line-strong bg-surface-3/60 px-1.5 py-1",
+                items.some((x) => hit(c, x)) ? "right-1/2 left-1 mr-0.5" : "inset-x-1"
+              )}
               style={{ top: top(c.start) + 1, height: height(c.start, c.end) }}
             >
               <p className="truncate text-[11px] leading-tight font-medium text-muted">
@@ -478,7 +489,7 @@ function StudyGrid({
           );
         })}
         {mode === "week"
-          ? sessions.filter((o) => o.date === iso).map((o) => <SessionBox key={o.key} data={data} o={o} top={top(o.start)} height={height(o.start, o.end)} onOpen={() => onSession(o)} />)
+          ? sessions.filter((o) => o.date === iso).map((o) => <SessionBox key={o.key} data={data} o={o} half={o.status !== "skipped" && onClass(o)} top={top(o.start)} height={height(o.start, o.end)} onOpen={() => onSession(o)} />)
           : data.study.blocks
               .filter((b) => (drag?.id === b.id ? drag.day : b.day) === d)
               .map((b) => {
@@ -490,6 +501,7 @@ function StudyGrid({
                     data={data}
                     b={live}
                     clash={clash.classes.length > 0 || clash.blocks.length > 0}
+                    half={clash.classes.length > 0}
                     dragging={drag?.id === b.id}
                     top={top(live.start)}
                     height={height(live.start, live.end)}
@@ -591,7 +603,7 @@ function looks(data: AppData, kind: StudyBlock["kind"], unitId: string | null | 
   return { color: u.color, code: u.code, name: u.name };
 }
 
-function SessionBox({ data, o, top, height, onOpen }: { data: AppData; o: StudyOcc; top: number; height: number; onOpen: () => void }) {
+function SessionBox({ data, o, half, top, height, onOpen }: { data: AppData; o: StudyOcc; half: boolean; top: number; height: number; onOpen: () => void }) {
   const l = looks(data, o.kind, o.unitId, o.activityId);
   const skipped = o.status === "skipped";
   const study = o.kind !== "activity";
@@ -602,7 +614,8 @@ function SessionBox({ data, o, top, height, onOpen }: { data: AppData; o: StudyO
       onClick={onOpen}
       onKeyDown={(e) => e.key === "Enter" && onOpen()}
       className={cn(
-        "absolute inset-x-1 z-[1] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left transition hover:brightness-125",
+        "absolute z-[1] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left transition hover:brightness-125",
+        half ? "right-1 left-1/2 ml-0.5" : "inset-x-1",
         o.block.kind === "flex" && "border-dashed",
         skipped && "opacity-45",
         o.done && "opacity-70",
@@ -636,6 +649,7 @@ function BlockBox({
   data,
   b,
   clash,
+  half,
   dragging,
   top,
   height,
@@ -645,6 +659,7 @@ function BlockBox({
   data: AppData;
   b: StudyBlock;
   clash: boolean;
+  half: boolean;
   dragging: boolean;
   top: number;
   height: number;
@@ -661,7 +676,8 @@ function BlockBox({
       onPointerDown={(e) => onDown(e, "move")}
       onKeyDown={(e) => e.key === "Enter" && onOpen()}
       className={cn(
-        "absolute inset-x-1 z-[1] cursor-grab touch-none overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left select-none",
+        "absolute z-[1] cursor-grab touch-none overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left select-none",
+        half ? "right-1 left-1/2 ml-0.5" : "inset-x-1",
         b.kind === "flex" && "border-dashed",
         dragging && "z-20 cursor-grabbing shadow-lg shadow-black/40 brightness-125",
         clash && "ring-1 ring-bad"
