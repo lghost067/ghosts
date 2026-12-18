@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated copy of the pdf.js worker
     "public/pdf.worker.min.js",
+    // Plain-Node Playwright scripts (CommonJS), run by hand against a built copy
+    "scripts/e2e/**",
   ]),
 ]);
 

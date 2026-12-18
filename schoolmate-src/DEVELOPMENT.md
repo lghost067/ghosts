@@ -41,8 +41,23 @@ npx tsx scripts/test-import.mts --save test/fixtures/x.pdf   # record answers fo
 npm run pages             # production build → copies to ../schoolmate (then commit + push to deploy)
 ```
 
-Deploy checklist: typecheck + lint + `test:import` green, then `npm run pages`, commit (source and `../schoolmate`),
-push the session branch, then `git push origin HEAD:claude/hopeful-lamport-4obbou`, and wait for the Pages action.
+Deploy checklist: typecheck + lint + `test:import`, `test:exams` and `test:grades` green, then `npm run pages`, commit
+(source and `../schoolmate`), push the session branch, then (only after the user says **"put it live"**)
+`git push origin HEAD:claude/hopeful-lamport-4obbou`, and wait for the Pages action.
+
+**Browser tests** (`scripts/e2e/*.cjs`, plain Node + Playwright, Chromium is preinstalled in the cloud container). They
+need the built site served at the base path; serving the repo folder itself is blocked in the cloud sandbox, so copy it:
+```bash
+npm run pages
+S=/tmp/sm-site && rm -rf $S && mkdir -p $S/ghosts && cp -r ../schoolmate $S/ghosts/schoolmate
+(python3 -m http.server 8765 --directory $S >/dev/null 2>&1 &)
+node scripts/e2e/kevin.cjs        # prints PASS/FAIL lines; screenshots go to $OUT (default /tmp/schoolmate-e2e)
+```
+`grades` (basics), `coursework` (tabs, exam out of 70), `targets`, `progress` (graph), `mockgrades` (Brian/Daniel),
+`faith` and `kevin` (the 3rd-year mocks typed in unit by unit), `examimport` + `exams` (exam timetable flow,
+fake clock). Each seeds localStorage itself and skips the daily intro (`schoolmate:intro-day`). When a check fails,
+look at the screenshot before blaming the app: most failures so far were the test (uppercase CSS text, flex items
+joined without spaces, an element below the fold for `touchscreen.tap`).
 
 **Firebase emulators** (to test accounts/sync locally; needs Java):
 ```bash
@@ -142,6 +157,36 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
 - Exam timetables are whole-school blocks: always ask the course (guess it), tick only units you have, review before saving.
 - Photos/scans are refused (no OCR), with "add by hand" offered instead.
 
+**Grades** (issue #6 item 6, plus targets; all no-account, synced if signed in)
+- `AppData.grades = { system, target, degreeCredits, terms }`. Like the profile, grades survive "Erase everything" and
+  the sample reset; a new semester moves this semester's results to "Past semesters" (results copy the unit's code/name).
+- **Grading system:** presets `mean` (the user's uni: A 70 / B 60 / C 50 / D 40 / E, First/Upper/Lower/Pass at
+  70/60/50/40) and `gpa4` (example cut-offs, no classes: private unis differ, people add theirs). Anything else is
+  "custom": GPA out of 5, Distinction/Credit/Pass, KNEC-style bands all fit. TVET "competent / not yet" doesn't (nothing
+  to average). Plus: the usual coursework split (CATs 30, or CATs 20 + assignments 10…), pass mark, supp cap, retake
+  policy (`replace` the failed attempt, or `both` count), per-semester labels (Dean's List from 3.5, probation below 2.0).
+- **A unit's mark:** "Final mark" (= the unit's **total** out of 100; the user once read it as the final *exam*, a rename to
+  "Total mark" was offered and declined), "Coursework + exam", or (GPA systems) "Just the grade".
+  - Coursework has 3 tabs: **CATs, Assignments, Practicals**. Each counts (worth N of the 100) or is **N/A** (not counted).
+    Several marks in a tab are **averaged**, each with its own "out of". **A 0 counts** (did it, got nothing).
+    **An empty box = not out yet**: 0 for now, full marks at most, and the final mark waits for it.
+  - The exam is worth what's left (100 − coursework), and its paper can be **marked out of something else** (worth 50,
+    marked out of 70 → scaled).
+  - **Supp** ("Supp / retake" tick) is capped at the pass mark (40). A **special** (missed exam for a valid reason) is
+    just a normal exam: not capped, don't tick supp.
+  - Credits are optional. No credits anywhere = every unit counts the same; a unit without credits among others with
+    them counts as the typical (median) unit. The overall is the mean of **all units**, never the mean of semester means.
+- **Targets:** a class or a number, for this semester or overall. Shared **evenly** over the units without a final mark
+  (the lowest common level, each unit held between what its coursework guarantees and the most it can reach; units
+  that can't make it are carried by the others). Shown as the exam mark needed on the paper ("exam 48/70"), "*" when
+  it counts coursework not out yet as 0. With the degree's total credits/units set (overall targets), "Later
+  semesters" share the need. Also "Locked in", "Out of reach" (+ next class down), made/missed. The result editor
+  shows the exam needed for every grade (A 47 · B 37…).
+- **Progress graph** (item 7): each semester's mean/GPA + the overall, class lines, each semester's target (a semester
+  target is saved on the term as `goal`; past semesters set theirs in Edit semester), "Targets hit: n of m", trend,
+  best/lowest unit, grade counts, Graph/Table. Shows from 2 semesters with marks.
+- Mock JSON files the user sends are **test data to type in** (engine test + browser run), never an import feature.
+
 **Privacy**
 - **Never commit real timetables** (they contain real names). Test them locally only. Fixtures must use made-up names.
 - The repo is public.
@@ -163,13 +208,30 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   **Don't auto-close issues** (reference them in commits without "closes").
 - Everything above is deployed and tested by the user on their phone and PC (Emmanuel Hills, Nyiro Valley, Kilimani,
   Mount Elgon and Riverside mocks all passed, as did their own uni's timetable and Strathmore's).
-- Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, 4 loading screen ✅, then 6 GPA, 7 progress
-  graph, 5 study planner. Decisions are written in the issue.
+- Issue #6 (new features, one at a time): 1 profiles ✅, 2 semester ring ✅, 3 course ring ✅, 4 loading screen ✅,
+  6 GPA calculator + targets ✅, 7 progress graph ✅ (all live). **Next: 5 study planner** (not designed yet: start by
+  asking the user what they picture). Decisions are written in the issue (its GPA "still to decide" list was settled
+  as described under Grades above, but the issue text itself wasn't updated).
+- The exam timetable importer is live too: own .xls/.xlsx reader, PDF/Word, day blocks / days down / rooms down the
+  side (Chuka-style class codes like EB1B) / lists, course or class-code picker, "time from bold print" notes.
+  The user's own uni timetable is "Bsc (Comp) Y1 S1". Friends from other unis (Strathmore etc.) may send more.
+- The user is in **Y1 S1 with no marks yet**, so grades are tested with their mock JSON files
+  (`test/fixtures/grades/`: `mock-grades.json` Brian/Daniel, `mock-3rd-year.json` Faith, `mock-realistic.json` Kevin).
+  Every expected value in them is checked by `npm run test:grades`; known rounding quirks in the files (changes
+  computed from rounded means, 5.16 vs 5.154) are allowed for in the test.
+- Grade ideas not built: **unit categories** (Programming / Systems / Maths… averages; both 3rd-year mocks have
+  them), classification that only counts certain years or weights later years more.
 - Other ideas mentioned but not started: reminders before CATs/deadlines, "import as one-off events" for
   orientation/welcome-week schedules, a committed browser test suite, an offline-install service worker.
 
 ## Working with the user
 
 - Casual, Gen Z tone. They test on their phone and send screenshots. Ask for screenshots plus "what you expected".
+- **Only push live when they say "put it live"** (a push to the default branch without it gets blocked). Before that,
+  build, test, commit and push the session branch, and send screenshots of the new thing (they like seeing it first).
+- When they send a mock, run it twice: through the engine (a test script comparing every expected value) and typed
+  in through the real screens (a Playwright script), then report a table of what matched, what was fixed, and any
+  mistake in the mock itself.
+- A PDF they share from their phone can arrive as pasted text: work from the text (and a made-up mock of the layout).
 - When they say "don't change anything, let me show you", **only investigate**. Propose, then wait for "go".
 - Explain findings plainly, with tables of what's right and wrong. Be honest when a mock or file itself is wrong.
