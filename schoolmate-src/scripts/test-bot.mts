@@ -20,7 +20,7 @@ const data: AppData = {
   semester: { name: "Y1 S2", startDate: "2027-01-04", endDate: "2027-04-02", teachingWeeks: 13 },
   units,
   timetable: [slot("a1", "a", 0, "08:00", "10:00", "Science Complex 104"), slot("a2", "a", 2, "14:00", "16:00", "LH 5"), slot("b1", "b", 0, "11:00", "13:00", "", "online")],
-  exceptions: [], extras: [], breaks: [],
+  exceptions: [], extras: [], breaks: [{ id: "br", name: "Mid-sem break", start: "2027-02-01", end: "2027-02-07", effect: "moved", extendSemester: false }],
   absences: [{ id: "s", unitId: "b", date: "2027-01-11", slotId: "b1", occKey: "b1@2027-01-11", createdAt: 1 }],
   events: [
     { id: "e1", type: "cat", catMode: "sitting", title: "CAT 1", unitId: "a", date: "2027-01-18", time: "08:00", endTime: "09:30", venue: "Main Hall", priority: "high", status: "todo", notes: "bring calculator, my ID number is 1234" },
@@ -44,6 +44,9 @@ ok(t.includes("08:00–10:00 SCS 113 Lecture (a CAT/exam takes its slot)") && t.
 ok(t.includes('Mon 18 Jan 08:00–09:30: CAT for SCS 113 Comp Org & Arch: "CAT 1"'), "the CAT in the next 14 days, with its time");
 ok(/Overdue:\n- Fri 15 Jan 23:59: assignment for SCS 111/.test(t), "an overdue assignment is listed as overdue");
 ok(t.includes("Later exams:") && t.includes("SCS 113 Final"), "exams further away are listed too");
+// From Mon 18 Jan 9am to the break on Mon 1 Feb: SCS 113 Wed 20, Mon 25, Wed 27 (today's 8am class already started, and a CAT took it) = 3; SCS 111 Mon 18 11am, Mon 25 = 2.
+ok(t.includes("Breaks:\n- Mid-sem break: Mon 1 Feb – Sun 7 Feb") && t.includes("Classes left before Mid-sem break (starts Mon 1 Feb): 5 (SCS 113 3, SCS 111 2)."), "breaks, and classes left before the next one (per unit)");
+ok(/SCS 113 Comp Org & Arch: .*still to come\)/.test(t), "classes still to come per unit");
 ok(t.includes("- SCS 113: 72") && t.includes("Average so far: 72") && t.includes("First Class") && t.includes("1 unit without a final mark") && t.includes("Target: 70"), "grades: marks, average, class, units left and the target");
 const leaks = ["Wanjiru", "Otieno", "Science Complex", "LH 5", "Main Hall", "Exam Hall", "meet.example.com", "calculator", "1234", "Kevin", "Mwangi", "Some Uni"];
 ok(leaks.every((w) => !t.includes(w)), `nothing private: no lecturer names, venues, meeting links, notes or profile (${leaks.filter((w) => t.includes(w)).join(", ") || "none found"})`);

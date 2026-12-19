@@ -114,6 +114,18 @@ const pass = (c, m) => console.log(`${c ? 'PASS' : 'FAIL'} ${m}`);
   pass(!(await hpanel.getByLabel('Message').isDisabled()), '…and you can ask again');
   await hp.screenshot({ path: `${OUT}/b7-timeout.png` });
 
+  // Debug mode (?botdebug=1, remembered): a "debug" tag, and each answer says how long each step took.
+  await dp.goto(URL + '/?botdebug=1');
+  await dp.locator('button[aria-label="Ask Schoolmate"]').click();
+  const dpanel = dp.locator('[role=dialog][aria-label="Schoolmate chat"]');
+  pass((await dpanel.innerText()).includes('debug'), 'debug mode: a "debug" tag in the header');
+  await dpanel.getByLabel('Message').fill('speed test'); await dpanel.getByLabel('Message').press('Enter');
+  await dp.waitForSelector('[data-bot-timing]');
+  const timing = await dpanel.locator('[data-bot-timing]').innerText();
+  pass(/first words \d+(\.\d)?s · done \d+(\.\d)?s/.test(timing), `…and timings under the answer ("${timing}")`);
+  await dp.goto(URL + '/?botdebug=0'); await dp.locator('button[aria-label="Ask Schoolmate"]').click();
+  pass(!(await dp.locator('[data-bot-timing]').count()) && !(await dpanel.innerText()).includes('debug'), '?botdebug=0 turns it off again');
+
   // No fake bot, not signed in: asked to sign in.
   const sctx = await b.newContext({ ...devices['Pixel 7'] });
   await sctx.addInitScript(() => { const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); });

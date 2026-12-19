@@ -6,7 +6,7 @@
 import { addDays, format, parseISO } from "date-fns";
 import { allStats } from "./attendance";
 import { average, classOf, currentTerm, finalMark } from "./grades";
-import { breakOn, effectiveEndDate, inExamPeriod, occurrencesOn, teachingWeekOf, visible } from "./schedule";
+import { breakOn, effectiveEndDate, happens, hasStarted, inExamPeriod, occurrencesBetween, occurrencesOn, teachingWeekOf, visible } from "./schedule";
 import { fmtMins, isStudy, studyOn, studyStreak, weekSummary } from "./study";
 import type { AppData, SchoolEvent } from "./types";
 import { plural, toISODate } from "./utils";
@@ -40,10 +40,26 @@ export function botContext(data: AppData, now: Date): string {
             : `is in teaching week ${teachingWeekOf(data, today)} of ${sem.teachingWeeks}`;
   out.push(`Semester "${sem.name}" (${day(sem.startDate)} – ${day(end)}) ${where}.`);
 
+  // Classes still to come (not started yet, not cancelled or taken by a CAT).
+  const ahead = today <= end ? occurrencesBetween(data, today, end).filter((o) => happens(o) && !hasStarted(o, now)) : [];
+  const leftFor = (unitId: string, before = "9999") => ahead.filter((o) => o.unitId === unitId && o.date < before).length;
+
   if (data.units.length) {
     out.push(`\nAttendance (${data.settings.threshold}% rule):`);
     for (const s of allStats(data, now)) {
-      out.push(`- ${s.unit.code} ${s.unit.name}: ${s.skips} of ${s.maxSkips} skips used, ${s.remaining < 0 ? `${-s.remaining} over the limit` : `${s.remaining} left`} (${s.total} classes in the semester)`);
+      out.push(
+        `- ${s.unit.code} ${s.unit.name}: ${s.skips} of ${s.maxSkips} skips used, ${s.remaining < 0 ? `${-s.remaining} over the limit` : `${s.remaining} left`} (${s.total} classes in the semester, ${leftFor(s.unit.id)} still to come)`
+      );
+    }
+  }
+
+  const breaks = data.breaks.filter((b) => b.end >= today).sort((a, b) => a.start.localeCompare(b.start));
+  if (breaks.length) {
+    out.push("\nBreaks:", ...breaks.map((b) => `- ${b.name}: ${day(b.start)} – ${day(b.end)}${b.start <= today ? " (on now)" : ""}`));
+    const next = breaks.find((b) => b.start > today);
+    if (next) {
+      const per = data.units.map((u) => `${u.code} ${leftFor(u.id, next.start)}`).join(", ");
+      out.push(`Classes left before ${next.name} (starts ${day(next.start)}): ${ahead.filter((o) => o.date < next.start).length} (${per}).`);
     }
   }
 

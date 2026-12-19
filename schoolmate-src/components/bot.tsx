@@ -4,7 +4,7 @@ import { ArrowUp, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/account";
-import { askBot, botConfigured, botErrorCode, botErrorText, warmUpBot, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
+import { askBot, botConfigured, botDebug, botErrorCode, botErrorText, warmUpBot, type BotTiming, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
 import { botContext } from "@/lib/botContext";
 import { getData, useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,8 @@ const SUGGESTIONS = ["How do skips work here?", "Help me plan my study week", "W
 export function BotLauncher() {
   const data = useData();
   const [open, setOpen] = useState(false);
+  // ?botdebug=1 / ?botmodel=… are read (and remembered) as the app opens.
+  useEffect(() => void botDebug(), []);
   // Data only loads in the browser, where the config (and a test's fake bot) can be checked.
   if (!data || !botConfigured()) return null;
   return (
@@ -45,6 +47,7 @@ function BotPanel({ onClose }: { onClose: () => void }) {
   const account = useAccount();
   const fake = isFakeBot();
   const uid = fake ? "test" : (account.user?.uid ?? null);
+  const [debugOn] = useState(() => botDebug().on);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -67,7 +70,9 @@ function BotPanel({ onClose }: { onClose: () => void }) {
           <Sparkles size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] leading-tight font-semibold">Schoolmate</p>
+          <p className="text-[15px] leading-tight font-semibold">
+            Schoolmate {debugOn && <span className="ml-1 rounded bg-warn/15 px-1 py-0.5 font-mono text-[10px] font-medium text-warn">debug</span>}
+          </p>
           <p className="text-xs text-faint">Study tips and help with the app</p>
         </div>
         {uid && <ClearButton uid={uid} />}
@@ -121,6 +126,7 @@ function Chat({ uid }: { uid: string }) {
   const [error, setError] = useState<{ text: string; code: string } | null>(null);
   const [share, setShare] = useState(sharingOn);
   const [used, setUsed] = useState(() => usedToday(uid));
+  const [debug] = useState(() => botDebug());
   const scroller = useRef<HTMLDivElement>(null);
   // Opening the chat (signed in) gets the AI ready before the first question.
   useEffect(() => warmUpBot(), []);
@@ -150,13 +156,14 @@ function Chat({ uid }: { uid: string }) {
     const history = messages;
     const mine: BotMessage = { role: "user", text: q, at: stamp() };
     let answer = "";
+    const timing: BotTiming = { model: "" };
     setMessages([...history, mine, { role: "model", text: "", at: stamp() }]);
     try {
-      for await (const piece of askBot(history, q, share ? botContext(getData(), new Date()) : null)) {
+      for await (const piece of askBot(history, q, share ? botContext(getData(), new Date()) : null, timing)) {
         answer += piece;
         setMessages([...history, mine, { role: "model", text: answer, at: stamp() }]);
       }
-      const done = [...history, mine, { role: "model" as const, text: answer.trim() || "…", at: stamp() }];
+      const done = [...history, mine, { role: "model" as const, text: answer.trim() || "…", at: stamp(), timing: { ...timing } }];
       setMessages(done);
       saveChat(uid, done);
     } catch (e) {
@@ -203,6 +210,19 @@ function Chat({ uid }: { uid: string }) {
           ) : (
             <div key={i} data-bot-answer className="max-w-[92%] rounded-2xl rounded-tl-md bg-surface-2 px-3.5 py-2.5 text-[14px] leading-relaxed">
               {m.text ? <RichText text={m.text} /> : <Typing />}
+              {debug.on && m.timing && (
+                <p data-bot-timing className="mt-1.5 font-mono text-[10.5px] text-faint">
+                  {[
+                    m.timing.model,
+                    m.timing.pass !== undefined && `pass ${m.timing.pass}s`,
+                    m.timing.connected !== undefined && `connected ${m.timing.connected}s`,
+                    m.timing.firstWords !== undefined && `first words ${m.timing.firstWords}s`,
+                    m.timing.done !== undefined && `done ${m.timing.done}s`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
             </div>
           )
         )}

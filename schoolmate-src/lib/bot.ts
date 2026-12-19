@@ -27,6 +27,8 @@ export interface BotMessage {
   role: "user" | "model";
   text: string;
   at: number;
+  /** How long it took (kept so debug mode can show it). */
+  timing?: BotTiming;
 }
 
 type FakeBot = (history: BotMessage[], message: string, context: string | null) => string | Promise<string>;
@@ -44,18 +46,61 @@ export const isFakeBot = () => !!fake();
 export const botConfigured = () => isFakeBot() || (cloudConfigured && !!RECAPTCHA_SITE_KEY);
 
 type Model = import("firebase/ai").GenerativeModel;
-let modelPromise: Promise<Model> | null = null;
+type AppCheck = import("firebase/app-check").AppCheck;
+let appCheck: Promise<AppCheck> | null = null;
+const models = new Map<string, Promise<Model>>();
 
-function getModel(): Promise<Model> {
-  if (!modelPromise) {
-    modelPromise = (async () => {
-      const [app, { initializeAppCheck, ReCaptchaEnterpriseProvider }, ai] = await Promise.all([firebaseApp(), import("firebase/app-check"), import("firebase/ai")]);
-      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+/* ------------------------------------------------------------------ debug mode (for finding what's slow) */
+
+/**
+ * Open the site with ?botdebug=1 (or ?botdebug=0 to turn it off; it's remembered on the device): each answer then
+ * shows how long each step took, and ?botmodel=<model id> tries another model.
+ */
+export function botDebug(): { on: boolean; model: string } {
+  if (typeof window === "undefined") return { on: false, model: BOT_MODEL };
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has("botdebug")) localStorage.setItem("schoolmate:bot-debug", q.get("botdebug") === "1" ? "1" : "");
+    if (q.has("botmodel")) localStorage.setItem("schoolmate:bot-model", q.get("botmodel") ?? "");
+    const on = localStorage.getItem("schoolmate:bot-debug") === "1";
+    const model = (on && localStorage.getItem("schoolmate:bot-model")) || BOT_MODEL;
+    return { on, model: /^[a-z0-9.-]+$/.test(model) ? model : BOT_MODEL };
+  } catch {
+    return { on: false, model: BOT_MODEL };
+  }
+}
+
+/** How long each step took (seconds from pressing send). */
+export interface BotTiming {
+  model: string;
+  /** Debug mode only: getting a fresh App Check pass (reCAPTCHA) on its own. */
+  pass?: number;
+  connected?: number;
+  firstWords?: number;
+  done?: number;
+}
+
+function getAppCheck(): Promise<AppCheck> {
+  if (!appCheck) {
+    appCheck = (async () => {
+      const [app, { initializeAppCheck, ReCaptchaEnterpriseProvider }] = await Promise.all([firebaseApp(), import("firebase/app-check")]);
+      return initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    })();
+    appCheck.catch(() => (appCheck = null));
+  }
+  return appCheck;
+}
+
+function getModel(name: string): Promise<Model> {
+  let m = models.get(name);
+  if (!m) {
+    m = (async () => {
+      const [app, ai] = await Promise.all([firebaseApp(), import("firebase/ai"), getAppCheck()]);
       const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend(), useLimitedUseAppCheckTokens: true });
       return ai.getGenerativeModel(
         instance,
         {
-          model: BOT_MODEL,
+          model: name,
           systemInstruction: BOT_INSTRUCTIONS,
           // Chat answers don't need deep reasoning: thinking less makes the first words come much sooner.
           generationConfig: { thinkingConfig: { thinkingLevel: ai.ThinkingLevel.LOW } },
@@ -63,33 +108,38 @@ function getModel(): Promise<Model> {
         { timeout: FIRST_REPLY_MS }
       );
     })();
-    modelPromise.catch(() => (modelPromise = null));
+    m.catch(() => models.delete(name));
+    models.set(name, m);
   }
-  return modelPromise;
+  return m;
 }
 
 /** Load Firebase AI and App Check while the student is still typing, so the first answer starts sooner. */
 export function warmUpBot() {
   if (fake() || !botConfigured()) return;
-  getModel().catch(() => {
+  getModel(botDebug().model).catch(() => {
     /* the first message will report it */
   });
 }
 
 /**
  * Ask the bot. Yields the answer in pieces as it streams in. `context` (the student's data, only when they turned
- * sharing on) goes with this message only; the chat history keeps just what they typed.
+ * sharing on) goes with this message only; the chat history keeps just what they typed. `timing` is filled in as
+ * each step finishes; a timeout says which step was too slow.
  */
-export async function* askBot(history: BotMessage[], message: string, context: string | null): AsyncGenerator<string> {
+export async function* askBot(history: BotMessage[], message: string, context: string | null, timing: BotTiming = { model: BOT_MODEL }): AsyncGenerator<string> {
   const prompt = context ? `${context}\n\nMy question: ${message}` : message;
-  // A stalled step (the App Check token, the request or the stream) ends in a clear "took too long".
+  // A stalled step (the App Check pass, the request or the stream) ends in a clear "took too long".
   const limit = (typeof window !== "undefined" && window.__SCHOOLMATE_BOT_TIMEOUT__) || FIRST_REPLY_MS;
+  const started = Date.now();
+  const secs = () => Math.round((Date.now() - started) / 100) / 10;
+  let stage: TimeoutStage = "connect";
   const controller = new AbortController();
   const within = <T,>(p: Promise<T>, ms: number): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const t = setTimeout(() => {
         controller.abort();
-        reject(new BotError("timeout"));
+        reject(new BotError("timeout", stage, secs()));
       }, ms);
       p.then(
         (v) => (clearTimeout(t), resolve(v)),
@@ -99,41 +149,65 @@ export async function* askBot(history: BotMessage[], message: string, context: s
   const f = fake();
   if (f) {
     const answer = await within(Promise.resolve(f(history, message, context)), limit);
+    timing.firstWords = secs();
     for (const piece of answer.match(/\S+\s*/g) ?? []) {
       await new Promise((r) => setTimeout(r, 5));
       yield piece;
     }
+    timing.done = secs();
     return;
   }
-  const started = Date.now();
-  const model = await within(getModel(), limit);
+  const debug = botDebug();
+  timing.model = debug.model;
+  const left = () => Math.max(1_000, limit - (Date.now() - started));
+  stage = "setup";
+  const model = await within(getModel(debug.model), left());
+  if (debug.on) {
+    // Time the security pass on its own (the request below gets its own pass too).
+    stage = "pass";
+    const { getLimitedUseToken } = await import("firebase/app-check");
+    await within(getLimitedUseToken(await getAppCheck()), left());
+    timing.pass = secs();
+  }
+  stage = "connect";
   const chat = model.startChat({ history: history.slice(-HISTORY).map((m) => ({ role: m.role, parts: [{ type: "text" as const, text: m.text }] })) });
-  const result = await within(chat.sendMessageStream(prompt, { signal: controller.signal }), limit - (Date.now() - started));
+  const result = await within(chat.sendMessageStream(prompt, { signal: controller.signal }), left());
+  timing.connected = secs();
+  stage = "first-words";
   const stream = result.stream[Symbol.asyncIterator]();
-  let first = true;
   for (;;) {
-    const next = await within(stream.next(), first ? Math.max(1_000, limit - (Date.now() - started)) : STALL_MS);
+    const next = await within(stream.next(), stage === "first-words" ? left() : STALL_MS);
     if (next.done) break;
-    first = false;
     let text = "";
     try {
       text = next.value.text();
     } catch {
       throw new BotError("blocked");
     }
-    if (text) yield text;
+    if (text) {
+      if (stage === "first-words") timing.firstWords = secs();
+      stage = "stalled";
+      yield text;
+    }
   }
+  timing.done = secs();
 }
 
+type TimeoutStage = "setup" | "pass" | "connect" | "first-words" | "stalled";
+
 export class BotError extends Error {
-  constructor(readonly kind: "blocked" | "timeout") {
+  constructor(
+    readonly kind: "blocked" | "timeout",
+    readonly stage?: TimeoutStage,
+    readonly after?: number
+  ) {
     super(kind);
   }
 }
 
 /** A short code for what failed (shown small under the message, for screenshots). */
 export function botErrorCode(e: unknown): string {
-  if (e instanceof BotError) return e.kind;
+  if (e instanceof BotError) return [e.kind, e.stage, e.after !== undefined ? `${e.after}s` : ""].filter(Boolean).join(" · ");
   const err = e as { code?: string; name?: string; customErrorData?: { status?: number; statusText?: string } };
   return [err?.code ?? err?.name, err?.customErrorData?.status].filter(Boolean).join(" · ") || "unknown";
 }
