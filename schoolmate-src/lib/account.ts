@@ -71,6 +71,17 @@ function set(patch: Partial<AccountState>) {
   listeners.forEach((l) => l());
 }
 
+/** For code outside React (the access gate): the current state, and a way to hear about changes. */
+export function getAccount(): AccountState {
+  return state;
+}
+export function subscribeAccount(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
 export function useAccount(): AccountState {
   return useSyncExternalStore(
     (l) => {
@@ -277,8 +288,29 @@ function applyCloud(data: AppData, at: number) {
 
 let syncSession = 0; // bumped by stopSync, so a sign-out mid-connect cancels the rest of startSync
 
+/* Invite-only: cloud sync waits until the account is approved (lib/access.ts decides). */
+let syncAllowed = true;
+let syncingUid: string | null = null;
+
+/** Allow or stop cloud sync for the signed-in account (the access gate calls this). */
+export function allowSync(allowed: boolean) {
+  if (allowed === syncAllowed) return;
+  syncAllowed = allowed;
+  if (!allowed) {
+    stopSync();
+    if (state.user) set({ status: "off" });
+  } else if (state.user && syncingUid !== state.user.uid) startSync(state.user);
+}
+
+/** Firestore, for the access gate. */
+export async function firestore() {
+  const { fs, db, authInstance } = await loadFirebase();
+  return { fs, db, authInstance };
+}
+
 async function startSync(user: AccountUser) {
   const session = ++syncSession;
+  syncingUid = user.uid;
   const fb = await loadFirebase();
   if (session !== syncSession) return;
   const myRef = fb.fs.doc(fb.db, "users", user.uid);
@@ -349,6 +381,7 @@ async function startSync(user: AccountUser) {
 
 function stopSync() {
   syncSession++;
+  syncingUid = null;
   unsubSnapshot?.();
   unsubSnapshot = null;
   if (pushTimer) clearTimeout(pushTimer);
@@ -409,8 +442,9 @@ export function initAccount() {
       auth.onAuthStateChanged(authInstance, (u) => {
         const user = u ? toUser(u) : null;
         set({ ready: true, user, status: user ? state.status : "off", conflict: user ? state.conflict : null });
-        if (user) startSync(user);
-        else {
+        if (user) {
+          if (syncAllowed) startSync(user);
+        } else {
           stopSync();
           // A Google redirect that never finished: forget it (unless a sign-in is running right now).
           if (!signingIn) markSigningIn(false);
@@ -489,18 +523,20 @@ export function resolveConflict(choice: "local" | "cloud") {
 }
 
 export async function deleteAccount() {
-  const { auth, fs, authInstance } = await loadFirebase();
+  const { auth, fs, db, authInstance } = await loadFirebase();
   const u = authInstance.currentUser;
-  if (!u || !ref) return;
-  const docRef = ref;
+  if (!u) return;
+  const docRef = ref; // only while syncing (an account waiting for approval has no cloud copy)
   stopSync();
   try {
-    await fs.deleteDoc(docRef);
+    if (docRef) await fs.deleteDoc(docRef);
+    // Its access request goes too (invite-only).
+    await fs.deleteDoc(fs.doc(db, "access", u.uid)).catch(() => {});
     await auth.deleteUser(u);
     localStorage.removeItem(META_KEY);
   } catch (e) {
     // Put sync back if deleting failed (e.g. needs a fresh sign-in).
-    if (authInstance.currentUser) startSync(toUser(authInstance.currentUser));
+    if (authInstance.currentUser && syncAllowed) startSync(toUser(authInstance.currentUser));
     throw e;
   }
 }

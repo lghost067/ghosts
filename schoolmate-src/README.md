@@ -1,9 +1,9 @@
 # 🎓 Schoolmate
 
 A minimalist semester planner, deadline tracker and **80% attendance skip calculator** for uni students.
-Everything runs in your browser: no account, no server, data saved in `localStorage`.
+Everything runs in your browser and your data is saved in `localStorage` (and synced to your account). It's **invite-only**: you sign in, ask for access, and the owner approves you.
 
-**Live:** https://lghost067.github.io/ghosts/schoolmate/ · Working on the code? Start with [DEVELOPMENT.md](DEVELOPMENT.md).
+**Invite-only 🔒** (sign in, ask for access, the owner approves) · Working on the code? Start with [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Run it
 

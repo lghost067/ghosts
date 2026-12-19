@@ -11,6 +11,8 @@ import { EventEditorProvider, useEventEditor } from "./EventEditor";
 import { ProfileAvatar, ProfileLink } from "./profile";
 import { LoadingScreen } from "./LoadingScreen";
 import { BotLauncher } from "./bot";
+import { GATED, GateScreen } from "./gate";
+import { initAccess, useAccess } from "@/lib/access";
 import { useAccount } from "@/lib/account";
 import { Button } from "./ui";
 
@@ -31,13 +33,27 @@ function useActive() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const data = useData();
+  const access = useAccess();
   const theme = data?.settings.theme;
+  // Invite-only: the app opens for approved accounts (or everyone when the gate is off).
+  useEffect(() => initAccess(), []);
+  const open = access.status === "open" || access.status === "approved";
+  const ready = !!data && open;
 
   useEffect(() => {
     if (!theme) return;
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#fafafa" : "#09090b");
   }, [theme]);
+
+  if (data && GATED.has(access.status)) {
+    return (
+      <>
+        <AccountBoot />
+        <GateScreen />
+      </>
+    );
+  }
 
   return (
     <EventEditorProvider>
@@ -46,14 +62,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileTopBar />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-3 pb-28 sm:px-6 md:pt-8 md:pb-12 lg:px-10">
-            {data ? children : <Skeleton />}
+            {ready ? children : <Skeleton />}
           </main>
         </div>
         <BottomNav />
-        <QuickAddFab />
-        <BotLauncher />
+        {ready && <QuickAddFab />}
+        {ready && <BotLauncher />}
         {data && <AccountBoot />}
-        <LoadingScreen booting={!data} />
+        <LoadingScreen booting={!ready} />
       </div>
     </EventEditorProvider>
   );

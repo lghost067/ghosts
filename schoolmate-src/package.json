@@ -13,6 +13,7 @@
     "pages": "node scripts/deploy-pages.mjs",
     "test:import": "tsx scripts/test-import.mts",
     "test:exams": "tsx scripts/test-exams.mts",
+    "test:rules": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-schoolmate \"node scripts/test-rules.mjs\"",
     "test:bot": "tsx scripts/test-bot.mts",
     "test:attendance": "tsx scripts/test-attendance.mts",
     "test:study": "tsx scripts/test-study.mts && tsx scripts/test-study-mock.mts",

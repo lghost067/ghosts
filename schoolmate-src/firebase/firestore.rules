@@ -1,18 +1,60 @@
 rules_version = '2';
 
-// Each signed-in user can read and write only their own document: users/{their uid}.
-// Nobody else (including other signed-in users) can see it.
+// Schoolmate is invite-only.
+// - admins/{uid}: the owner. Made by hand in the Firebase console (nobody can write it from the app).
+// - access/{uid}: a request to use Schoolmate. You can ask for yourself; only an admin can approve or deny.
+// - users/{uid}: each account's synced data, readable and writable only by that account, once it's approved.
+// Nobody else (including other signed-in users) can see anyone's data.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function approved() {
+      return isAdmin()
+        || (exists(/databases/$(database)/documents/access/$(request.auth.uid))
+          && get(/databases/$(database)/documents/access/$(request.auth.uid)).data.status == 'approved');
+    }
+
+    match /admins/{uid} {
+      // You can check whether you're the owner; nobody can make themselves one.
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /access/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      // Ask for yourself only, as "pending", with just these fields.
+      allow create: if signedIn()
         && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'note', 'status', 'requestedAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.email is string && request.resource.data.email.size() < 320
+        && request.resource.data.name is string && request.resource.data.name.size() < 200
+        && request.resource.data.note is string && request.resource.data.note.size() <= 280
+        && request.resource.data.requestedAt is int;
+      // Only an admin decides, and only the status and when.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+        && request.resource.data.status in ['pending', 'approved', 'denied'];
+      // Take your request back (or ask again after a no); an admin can clear it.
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    match /users/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid && approved();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && approved()
         && request.resource.data.keys().hasOnly(['json', 'updatedAt', 'deviceId', 'schema'])
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000
         && request.resource.data.updatedAt is int;
     }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;
