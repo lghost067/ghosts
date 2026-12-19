@@ -79,6 +79,23 @@ const pass = (c, m) => console.log(`${c ? 'PASS' : 'FAIL'} ${m}`);
   await p.waitForTimeout(300);
   pass((await card.innerText()).includes('No one turned down'), 'Delete → gone (he can ask again)');
 
+  // The real gate (no fake): automation normally turns it off, so pretend to be a normal browser.
+  const real = async (cache) => {
+    const ctx = await b.newContext({ ...devices['Pixel 7'] });
+    await ctx.addInitScript((c) => {
+      Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });
+      const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`);
+      if (c) localStorage.setItem('schoolmate:access', JSON.stringify(c));
+    }, cache);
+    const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(URL + '/'); await page.waitForTimeout(3000);
+    return page;
+  };
+  p = await real(null);
+  pass((await text(p)).includes('Schoolmate is invite-only'), 'real gate, a stranger: "invite-only" within 3s (not stuck loading)');
+  p = await real({ uid: 'someone', status: 'approved', admin: false });
+  pass((await text(p)).includes('Schoolmate is invite-only'), 'real gate, approved before on this device but signed out now: the gate, not the app');
+
   pass(errors.length === 0, 'no errors ' + errors.join(' | '));
   await b.close();
 })();

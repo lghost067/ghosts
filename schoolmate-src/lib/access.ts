@@ -67,14 +67,17 @@ function set(patch: Partial<AccessState>) {
   allowSync(open);
 }
 
-function readCache(uid: string): { status: AccessStatus; admin: boolean } | null {
+function readCache(uid?: string): { uid: string; status: AccessStatus; admin: boolean } | null {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE) ?? "null");
-    return c && c.uid === uid ? c : null;
+    return c && (uid === undefined || c.uid === uid) ? c : null;
   } catch {
     return null;
   }
 }
+
+/** If sign-in hasn't started up by then (and nothing is remembered), show the gate anyway instead of loading forever. */
+const AUTH_WAIT_MS = 8_000;
 function writeCache(uid: string, status: AccessStatus, admin: boolean) {
   try {
     localStorage.setItem(CACHE, JSON.stringify({ uid, status, admin }));
@@ -84,7 +87,8 @@ function writeCache(uid: string, status: AccessStatus, admin: boolean) {
 }
 
 let started = false;
-let watching: string | null = null;
+/** The account being followed: undefined = not checked yet (null = signed out, which needs handling too). */
+let watching: string | null | undefined = undefined;
 let unwatch: (() => void) | null = null;
 
 /** Start following the signed-in account's access (once, in the browser). */
@@ -101,6 +105,12 @@ export function initAccess() {
     return;
   }
   allowSync(false);
+  // Approved on this device before: open straight away (and offline); the check below corrects it if needed.
+  const remembered = readCache();
+  if (remembered?.status === "approved") set({ status: "approved", admin: remembered.admin });
+  setTimeout(() => {
+    if (state.status === "loading") set({ status: "signed-out" });
+  }, AUTH_WAIT_MS);
   const follow = () => {
     const a = getAccount();
     if (!a.ready) return;
