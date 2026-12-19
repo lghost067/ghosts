@@ -126,6 +126,32 @@ const pass = (c, m) => console.log(`${c ? 'PASS' : 'FAIL'} ${m}`);
   await dp.goto(URL + '/?botdebug=0'); await dp.locator('button[aria-label="Ask Schoolmate"]').click();
   pass(!(await dp.locator('[data-bot-timing]').count()) && !(await dpanel.innerText()).includes('debug'), '?botdebug=0 turns it off again');
 
+  // The bug from the live test: questions that failed in a row must not break the next one.
+  const fctx = await b.newContext({ ...devices['Pixel 7'] });
+  await fctx.addInitScript(() => {
+    const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`);
+    window.__seen = [];
+    let calls = 0;
+    window.__SCHOOLMATE_FAKE_BOT__ = (history, message) => {
+      window.__seen.push(history.map((h) => h.role[0]).join(''));
+      calls++;
+      if (calls === 2 || calls === 3) throw new Error('network down');
+      return `answer to ${message}`;
+    };
+  });
+  const fp = await fctx.newPage(); fp.on('pageerror', (e) => errors.push(e.message));
+  await fp.goto(URL + '/');
+  await fp.locator('button[aria-label="Ask Schoolmate"]').click();
+  const fpanel = fp.locator('[role=dialog][aria-label="Schoolmate chat"]');
+  for (const q of ['first', 'second', 'third', 'fourth']) {
+    await fpanel.getByLabel('Message').fill(q); await fpanel.getByLabel('Message').press('Enter');
+    await fp.waitForFunction((n) => window.__seen.length === n, ['first', 'second', 'third', 'fourth'].indexOf(q) + 1);
+    await fp.waitForTimeout(300);
+  }
+  const seen = await fp.evaluate(() => window.__seen);
+  const last = await fpanel.locator('[data-bot-answer]').last().innerText();
+  pass(seen.join('|') === '|um|um|um' && last.includes('answer to fourth'), `after 2 failed questions in a row, the 4th still works; memory sent each time: ${seen.map((x) => x || '(none)').join(', ')}`);
+
   // No fake bot, not signed in: asked to sign in.
   const sctx = await b.newContext({ ...devices['Pixel 7'] });
   await sctx.addInitScript(() => { const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); });

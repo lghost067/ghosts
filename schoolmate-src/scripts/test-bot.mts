@@ -1,6 +1,7 @@
 /** Checks what the Schoolmate bot is told when sharing is on (lib/botContext.ts): npm run test:bot. */
 import { botContext } from "../lib/botContext";
 import { BOT_INSTRUCTIONS } from "../lib/botGuide";
+import { modelHistory } from "../lib/botHistory";
 import { EMPTY_GRADES, PRESETS } from "../lib/grades";
 import type { AppData } from "../lib/types";
 
@@ -56,6 +57,20 @@ ok(botContext({ ...data, semester: null }, new Date()).includes("No semester set
 console.log("\nInstructions");
 ok(BOT_INSTRUCTIONS.includes("CAT instead") && BOT_INSTRUCTIONS.includes("floor(total classes × 0.20)") && BOT_INSTRUCTIONS.includes("Flex blocks"), "the guide covers the skip maths, CAT slots and Flex blocks");
 ok(BOT_INSTRUCTIONS.includes("Never invent features") && BOT_INSTRUCTIONS.includes("Don't write their assignments"), "it's told not to invent features or do assignments");
+
+console.log("\nChat memory sent to Gemini");
+const u = (text: string) => ({ role: "user" as const, text });
+const m = (text: string) => ({ role: "model" as const, text });
+const roles = (h: { role: string }[]) => h.map((x) => x.role[0]).join("");
+const alternates = (h: { role: string }[]) => h.every((x, i) => x.role === (i % 2 ? "model" : "user"));
+// The real case: an answer, then a question that timed out, then the same question 3 times (all failed), then a new one.
+const chat = [u("how do skips work"), m("**Skips** are…"), u("classes before the break?"), u("how does schoolmate work?"), u("how does schoolmate work?"), u("how does schoolmate work?")];
+ok(roles(modelHistory(chat)) === "um", `failed questions in a row aren't sent: only the answered pair (${roles(modelHistory(chat))})`);
+const long = Array.from({ length: 13 }, (_, i) => [u(`q${i}`), m(`a${i}`)]).flat();
+const trimmed = modelHistory([m("old answer whose question was trimmed"), ...long]);
+ok(trimmed.length === 20 && alternates(trimmed) && trimmed[0].text === "q3", "a long chat keeps the last 10 pairs and always starts with a question");
+ok(modelHistory([u("q"), m(""), u("q2"), m("…"), u("q3"), m("ok")]).map((x) => x.text).join(",") === "q3,ok", "a question whose answer came back empty is skipped");
+ok(alternates(modelHistory([u("a"), u("b"), m("x"), m("y"), u("c"), m("z")])), "whatever the mess, what's sent alternates question / answer");
 
 console.log(failed ? `\n${failed} FAILED` : "\nAll good");
 process.exit(failed ? 1 : 0);

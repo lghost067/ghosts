@@ -10,14 +10,15 @@
  */
 import { firebaseApp } from "./account";
 import { BOT_INSTRUCTIONS } from "./botGuide";
+import { modelHistory } from "./botHistory";
 import { cloudConfigured, RECAPTCHA_SITE_KEY } from "./firebase-config";
 
 /** Gemini model (Firebase AI Logic's list: stable, no billing needed). */
 export const BOT_MODEL = "gemini-3.8-flash";
 /** Messages one account can send a day. */
 export const DAILY_LIMIT = 30;
-/** Earlier messages sent along with a question (the chat's memory). */
-const HISTORY = 20;
+/** Earlier question → answer pairs sent along with a question (the chat's memory). */
+const HISTORY_PAIRS = 10;
 /** Give up when nothing has come back after this long (the SDK's own default is 3 minutes). */
 export const FIRST_REPLY_MS = 45_000;
 /** …or when the answer stops coming for this long. */
@@ -129,6 +130,8 @@ export function warmUpBot() {
  */
 export async function* askBot(history: BotMessage[], message: string, context: string | null, timing: BotTiming = { model: BOT_MODEL }): AsyncGenerator<string> {
   const prompt = context ? `${context}\n\nMy question: ${message}` : message;
+  // Only complete question → answer pairs (a failed question would break the turn order).
+  const memory = modelHistory(history, HISTORY_PAIRS);
   // A stalled step (the App Check pass, the request or the stream) ends in a clear "took too long".
   const limit = (typeof window !== "undefined" && window.__SCHOOLMATE_BOT_TIMEOUT__) || FIRST_REPLY_MS;
   const started = Date.now();
@@ -148,7 +151,7 @@ export async function* askBot(history: BotMessage[], message: string, context: s
     });
   const f = fake();
   if (f) {
-    const answer = await within(Promise.resolve(f(history, message, context)), limit);
+    const answer = await within(Promise.resolve(f(memory, message, context)), limit);
     timing.firstWords = secs();
     for (const piece of answer.match(/\S+\s*/g) ?? []) {
       await new Promise((r) => setTimeout(r, 5));
@@ -170,7 +173,7 @@ export async function* askBot(history: BotMessage[], message: string, context: s
     timing.pass = secs();
   }
   stage = "connect";
-  const chat = model.startChat({ history: history.slice(-HISTORY).map((m) => ({ role: m.role, parts: [{ type: "text" as const, text: m.text }] })) });
+  const chat = model.startChat({ history: memory.map((m) => ({ role: m.role, parts: [{ type: "text" as const, text: m.text }] })) });
   const result = await within(chat.sendMessageStream(prompt, { signal: controller.signal }), left());
   timing.connected = secs();
   stage = "first-words";
