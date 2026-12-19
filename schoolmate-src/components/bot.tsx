@@ -4,7 +4,7 @@ import { ArrowUp, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/account";
-import { askBot, botConfigured, botDebug, botErrorCode, botErrorText, warmUpBot, type BotTiming, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
+import { askBot, botConfigured, botDebug, botErrorCode, botErrorText, errorDetail, warmUpBot, type BotTiming, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
 import { botContext } from "@/lib/botContext";
 import { getData, useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -123,7 +123,7 @@ function Chat({ uid }: { uid: string }) {
   const [messages, setMessages] = useState<BotMessage[]>(() => loadChat(uid));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; code: string } | null>(null);
+  const [error, setError] = useState<{ text: string; code: string; detail: string } | null>(null);
   const [share, setShare] = useState(sharingOn);
   const [used, setUsed] = useState(() => usedToday(uid));
   const [debug] = useState(() => botDebug());
@@ -171,7 +171,7 @@ function Chat({ uid }: { uid: string }) {
       const kept = answer ? [...history, mine, { role: "model" as const, text: answer, at: stamp() }] : [...history, mine];
       setMessages(kept);
       saveChat(uid, kept);
-      setError({ text: botErrorText(e), code: botErrorCode(e) });
+      setError({ text: botErrorText(e), code: botErrorCode(e), detail: errorDetail(e) });
     } finally {
       setBusy(false);
       inputRef.current?.focus();
@@ -214,13 +214,14 @@ function Chat({ uid }: { uid: string }) {
                 <p data-bot-timing className="mt-1.5 font-mono text-[10.5px] text-faint">
                   {[
                     m.timing.model,
-                    m.timing.pass !== undefined && `pass ${m.timing.pass}s`,
+                    m.timing.pass !== undefined && `pass ${m.timing.pass}s${m.timing.passError ? " FAILED" : ""}`,
                     m.timing.connected !== undefined && `connected ${m.timing.connected}s`,
                     m.timing.firstWords !== undefined && `first words ${m.timing.firstWords}s`,
                     m.timing.done !== undefined && `done ${m.timing.done}s`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
+                  {m.timing.passError && <span className="mt-0.5 block break-words text-bad/80">pass: {m.timing.passError}</span>}
                 </p>
               )}
             </div>
@@ -230,6 +231,7 @@ function Chat({ uid }: { uid: string }) {
           <div data-bot-error className="rounded-lg bg-bad/10 px-3 py-2 text-[13px] text-bad">
             {error.text}
             <span className="mt-0.5 block font-mono text-[10.5px] text-bad/70">{error.code}</span>
+            {debug.on && <span className="mt-1 block font-mono text-[10.5px] break-words text-bad/70">{error.detail}</span>}
           </div>
         )}
       </div>

@@ -76,6 +76,8 @@ export interface BotTiming {
   model: string;
   /** Debug mode only: getting a fresh App Check pass (reCAPTCHA) on its own. */
   pass?: number;
+  /** Debug mode only: why that pass failed (the request still goes ahead, like the SDK does). */
+  passError?: string;
   connected?: number;
   firstWords?: number;
   done?: number;
@@ -169,7 +171,12 @@ export async function* askBot(history: BotMessage[], message: string, context: s
     // Time the security pass on its own (the request below gets its own pass too).
     stage = "pass";
     const { getLimitedUseToken } = await import("firebase/app-check");
-    await within(getLimitedUseToken(await getAppCheck()), left());
+    try {
+      await within(getLimitedUseToken(await getAppCheck()), left());
+    } catch (e) {
+      if (e instanceof BotError) throw e;
+      timing.passError = errorDetail(e);
+    }
     timing.pass = secs();
   }
   stage = "connect";
@@ -206,6 +213,12 @@ export class BotError extends Error {
   ) {
     super(kind);
   }
+}
+
+/** The full reason (debug mode), e.g. App Check's "HTTP status: 403" message. */
+export function errorDetail(e: unknown): string {
+  const err = e as { code?: string; message?: string; customErrorData?: { status?: number; statusText?: string } };
+  return [err?.message, err?.customErrorData?.statusText].filter(Boolean).join(" · ").slice(0, 400) || String(e);
 }
 
 /** A short code for what failed (shown small under the message, for screenshots). */
