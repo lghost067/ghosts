@@ -13,8 +13,8 @@ import { BOT_INSTRUCTIONS } from "./botGuide";
 import { modelHistory } from "./botHistory";
 import { cloudConfigured, RECAPTCHA_SITE_KEY } from "./firebase-config";
 
-/** Gemini model (Firebase AI Logic's list: stable, no billing needed). */
-export const BOT_MODEL = "gemini-3.8-flash";
+/** Gemini model (Firebase AI Logic's list: stable, no billing needed). Flash-Lite: answers in ~5s and stretches the free quota; tried live against 3.8 Flash. */
+export const BOT_MODEL = "gemini-3.5-flash-lite";
 /** Messages one account can send a day. */
 export const DAILY_LIMIT = 30;
 /** Earlier question → answer pairs sent along with a question (the chat's memory). */
