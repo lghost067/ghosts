@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The Schoolmate bot: Gemini through Firebase AI Logic. The Gemini key stays in Firebase; App Check (reCAPTCHA v3,
- * invisible) proves each request comes from the real site, with a fresh limited-use token per request (ready for
+ * The Schoolmate bot: Gemini through Firebase AI Logic. The Gemini key stays in Firebase; App Check (reCAPTCHA
+ * Enterprise, score-based so it's invisible; classic reCAPTCHA v3 is deprecated) proves each request comes from the real site, with a fresh limited-use token per request (ready for
  * replay protection). Firebase's own per-user per-minute limit applies on top of the app's 30 messages a day.
  *
  * Firebase AI Logic and App Check load only when someone sends their first message (they're big).
@@ -43,8 +43,8 @@ let modelPromise: Promise<Model> | null = null;
 function getModel(): Promise<Model> {
   if (!modelPromise) {
     modelPromise = (async () => {
-      const [app, { initializeAppCheck, ReCaptchaV3Provider }, ai] = await Promise.all([firebaseApp(), import("firebase/app-check"), import("firebase/ai")]);
-      initializeAppCheck(app, { provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+      const [app, { initializeAppCheck, ReCaptchaEnterpriseProvider }, ai] = await Promise.all([firebaseApp(), import("firebase/app-check"), import("firebase/ai")]);
+      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
       const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend(), useLimitedUseAppCheckTokens: true });
       return ai.getGenerativeModel(instance, { model: BOT_MODEL, systemInstruction: BOT_INSTRUCTIONS });
     })();

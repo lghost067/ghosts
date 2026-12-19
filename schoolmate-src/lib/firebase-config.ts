@@ -19,7 +19,7 @@ export const firebaseConfig = USE_EMULATOR
 export const cloudConfigured = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 /**
- * reCAPTCHA v3 site key for App Check (public by design: it only works on the site's domain). App Check proves the
+ * reCAPTCHA Enterprise key (a score-based Web key) for App Check (public by design: it only works on the site's domain). App Check proves the
  * Schoolmate bot's requests come from the real site, so nobody else can use the project's Gemini quota.
  */
 export const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
