@@ -118,6 +118,7 @@ function deviceId() {
 /* ------------------------------------------------------------------ firebase (lazy) */
 
 type Fb = {
+  app: import("firebase/app").FirebaseApp;
   auth: typeof import("firebase/auth");
   fs: typeof import("firebase/firestore");
   authInstance: import("firebase/auth").Auth;
@@ -139,10 +140,15 @@ function loadFirebase(): Promise<Fb> {
         auth.connectAuthEmulator(authInstance, "http://127.0.0.1:9099", { disableWarnings: true });
         fs.connectFirestoreEmulator(db, "127.0.0.1", 8080);
       }
-      return { auth, fs, authInstance, db };
+      return { app, auth, fs, authInstance, db };
     })();
   }
   return fbPromise;
+}
+
+/** The Firebase app (for the Schoolmate bot, which loads its own Firebase services when the chat opens). */
+export async function firebaseApp() {
+  return (await loadFirebase()).app;
 }
 
 /* ------------------------------------------------------------------ helpers */

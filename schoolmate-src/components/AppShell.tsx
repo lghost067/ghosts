@@ -10,6 +10,7 @@ import { AccountBoot, AccountChip, Avatar, SyncIcon } from "./account";
 import { EventEditorProvider, useEventEditor } from "./EventEditor";
 import { ProfileAvatar, ProfileLink } from "./profile";
 import { LoadingScreen } from "./LoadingScreen";
+import { BotLauncher } from "./bot";
 import { useAccount } from "@/lib/account";
 import { Button } from "./ui";
 
@@ -50,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <BottomNav />
         <QuickAddFab />
+        <BotLauncher />
         {data && <AccountBoot />}
         <LoadingScreen booting={!data} />
       </div>
