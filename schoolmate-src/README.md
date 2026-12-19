@@ -134,4 +134,4 @@ The pdf.js worker is copied to `public/` by `scripts/copy-pdf-worker.mjs` before
 
 ## License
 
-© 2026 lghost067. **All rights reserved.** Not open source: no copying, reuse, hosting or redistribution without permission. See [LICENSE](../LICENSE).
+© 2026 Ghost. **All rights reserved.** Not open source: no copying, reuse, hosting or redistribution without permission. See [LICENSE](../LICENSE).
