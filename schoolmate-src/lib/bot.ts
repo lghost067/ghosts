@@ -18,6 +18,10 @@ export const BOT_MODEL = "gemini-3.8-flash";
 export const DAILY_LIMIT = 30;
 /** Earlier messages sent along with a question (the chat's memory). */
 const HISTORY = 20;
+/** Give up when nothing has come back after this long (the SDK's own default is 3 minutes). */
+export const FIRST_REPLY_MS = 45_000;
+/** …or when the answer stops coming for this long. */
+const STALL_MS = 30_000;
 
 export interface BotMessage {
   role: "user" | "model";
@@ -29,6 +33,8 @@ type FakeBot = (history: BotMessage[], message: string, context: string | null) 
 declare global {
   interface Window {
     __SCHOOLMATE_FAKE_BOT__?: FakeBot;
+    /** Tests: a shorter "took too long" limit (ms). */
+    __SCHOOLMATE_BOT_TIMEOUT__?: number;
   }
 }
 const fake = (): FakeBot | undefined => (typeof window !== "undefined" ? window.__SCHOOLMATE_FAKE_BOT__ : undefined);
@@ -46,7 +52,16 @@ function getModel(): Promise<Model> {
       const [app, { initializeAppCheck, ReCaptchaEnterpriseProvider }, ai] = await Promise.all([firebaseApp(), import("firebase/app-check"), import("firebase/ai")]);
       initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
       const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend(), useLimitedUseAppCheckTokens: true });
-      return ai.getGenerativeModel(instance, { model: BOT_MODEL, systemInstruction: BOT_INSTRUCTIONS });
+      return ai.getGenerativeModel(
+        instance,
+        {
+          model: BOT_MODEL,
+          systemInstruction: BOT_INSTRUCTIONS,
+          // Chat answers don't need deep reasoning: thinking less makes the first words come much sooner.
+          generationConfig: { thinkingConfig: { thinkingLevel: ai.ThinkingLevel.LOW } },
+        },
+        { timeout: FIRST_REPLY_MS }
+      );
     })();
     modelPromise.catch(() => (modelPromise = null));
   }
@@ -59,22 +74,42 @@ function getModel(): Promise<Model> {
  */
 export async function* askBot(history: BotMessage[], message: string, context: string | null): AsyncGenerator<string> {
   const prompt = context ? `${context}\n\nMy question: ${message}` : message;
+  // A stalled step (the App Check token, the request or the stream) ends in a clear "took too long".
+  const limit = (typeof window !== "undefined" && window.__SCHOOLMATE_BOT_TIMEOUT__) || FIRST_REPLY_MS;
+  const controller = new AbortController();
+  const within = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const t = setTimeout(() => {
+        controller.abort();
+        reject(new BotError("timeout"));
+      }, ms);
+      p.then(
+        (v) => (clearTimeout(t), resolve(v)),
+        (e) => (clearTimeout(t), reject(e))
+      );
+    });
   const f = fake();
   if (f) {
-    const answer = await f(history, message, context);
+    const answer = await within(Promise.resolve(f(history, message, context)), limit);
     for (const piece of answer.match(/\S+\s*/g) ?? []) {
       await new Promise((r) => setTimeout(r, 5));
       yield piece;
     }
     return;
   }
-  const model = await getModel();
+  const started = Date.now();
+  const model = await within(getModel(), limit);
   const chat = model.startChat({ history: history.slice(-HISTORY).map((m) => ({ role: m.role, parts: [{ type: "text" as const, text: m.text }] })) });
-  const result = await chat.sendMessageStream(prompt);
-  for await (const chunk of result.stream) {
+  const result = await within(chat.sendMessageStream(prompt, { signal: controller.signal }), limit - (Date.now() - started));
+  const stream = result.stream[Symbol.asyncIterator]();
+  let first = true;
+  for (;;) {
+    const next = await within(stream.next(), first ? Math.max(1_000, limit - (Date.now() - started)) : STALL_MS);
+    if (next.done) break;
+    first = false;
     let text = "";
     try {
-      text = chunk.text();
+      text = next.value.text();
     } catch {
       throw new BotError("blocked");
     }
@@ -83,15 +118,23 @@ export async function* askBot(history: BotMessage[], message: string, context: s
 }
 
 export class BotError extends Error {
-  constructor(readonly kind: "blocked") {
+  constructor(readonly kind: "blocked" | "timeout") {
     super(kind);
   }
+}
+
+/** A short code for what failed (shown small under the message, for screenshots). */
+export function botErrorCode(e: unknown): string {
+  if (e instanceof BotError) return e.kind;
+  const err = e as { code?: string; name?: string; customErrorData?: { status?: number; statusText?: string } };
+  return [err?.code ?? err?.name, err?.customErrorData?.status].filter(Boolean).join(" · ") || "unknown";
 }
 
 /** What went wrong, in words a student understands. */
 export function botErrorText(e: unknown): string {
   if (typeof navigator !== "undefined" && !navigator.onLine) return "You’re offline. Schoolmate needs the internet to answer: try again when you’re back online.";
-  if (e instanceof BotError) return "I can’t help with that one. Try asking it a different way?";
+  if (e instanceof BotError)
+    return e.kind === "timeout" ? "Schoolmate took too long to answer. Try again in a moment." : "I can’t help with that one. Try asking it a different way?";
   const err = e as { code?: string; message?: string; customErrorData?: { status?: number } };
   const status = err?.customErrorData?.status;
   const msg = `${err?.code ?? ""} ${err?.message ?? ""}`.toLowerCase();

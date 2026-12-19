@@ -93,6 +93,27 @@ const pass = (c, m) => console.log(`${c ? 'PASS' : 'FAIL'} ${m}`);
   pass(box.width === 400 && box.x + box.width <= 1360 - 20, 'desktop: a 400px panel in the bottom-right corner');
   await dp.screenshot({ path: `${OUT}/b5-desktop.png` });
 
+  // A bot that never answers: "Thinking…" after 4s, then "took too long" (limit shortened to 6s for the test).
+  const hctx = await b.newContext({ ...devices['Pixel 7'] });
+  await hctx.addInitScript(() => {
+    const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`);
+    window.__SCHOOLMATE_FAKE_BOT__ = () => new Promise(() => {});
+    window.__SCHOOLMATE_BOT_TIMEOUT__ = 6000;
+  });
+  const hp = await hctx.newPage(); hp.on('pageerror', (e) => errors.push(e.message));
+  await hp.goto(URL + '/');
+  await hp.locator('button[aria-label="Ask Schoolmate"]').click();
+  const hpanel = hp.locator('[role=dialog][aria-label="Schoolmate chat"]');
+  await hpanel.getByLabel('Message').fill('hello?');
+  await hpanel.getByLabel('Message').press('Enter');
+  await hp.waitForTimeout(4500);
+  pass((await hpanel.innerText()).includes('Thinking…'), 'a slow answer: "Thinking…" after a few seconds');
+  await hp.waitForSelector('[data-bot-error]', { timeout: 8000 }).catch(() => {});
+  const err = await hpanel.locator('[data-bot-error]').innerText().catch(() => '');
+  pass(err.includes('took too long') && err.includes('timeout') && (await hpanel.innerText()).includes('hello?'), 'no answer: "Schoolmate took too long…" with the code "timeout", the question kept');
+  pass(!(await hpanel.getByLabel('Message').isDisabled()), '…and you can ask again');
+  await hp.screenshot({ path: `${OUT}/b7-timeout.png` });
+
   // No fake bot, not signed in: asked to sign in.
   const sctx = await b.newContext({ ...devices['Pixel 7'] });
   await sctx.addInitScript(() => { const n = new Date(); localStorage.setItem('schoolmate:intro-day', `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); });

@@ -4,7 +4,7 @@ import { ArrowUp, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/account";
-import { askBot, botConfigured, botErrorText, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
+import { askBot, botConfigured, botErrorCode, botErrorText, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
 import { botContext } from "@/lib/botContext";
 import { getData, useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -118,7 +118,7 @@ function Chat({ uid }: { uid: string }) {
   const [messages, setMessages] = useState<BotMessage[]>(() => loadChat(uid));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; code: string } | null>(null);
   const [share, setShare] = useState(sharingOn);
   const [used, setUsed] = useState(() => usedToday(uid));
   const scroller = useRef<HTMLDivElement>(null);
@@ -162,7 +162,7 @@ function Chat({ uid }: { uid: string }) {
       const kept = answer ? [...history, mine, { role: "model" as const, text: answer, at: stamp() }] : [...history, mine];
       setMessages(kept);
       saveChat(uid, kept);
-      setError(botErrorText(e));
+      setError({ text: botErrorText(e), code: botErrorCode(e) });
     } finally {
       setBusy(false);
       inputRef.current?.focus();
@@ -204,7 +204,12 @@ function Chat({ uid }: { uid: string }) {
             </div>
           )
         )}
-        {error && <p className="rounded-lg bg-bad/10 px-3 py-2 text-[13px] text-bad">{error}</p>}
+        {error && (
+          <div data-bot-error className="rounded-lg bg-bad/10 px-3 py-2 text-[13px] text-bad">
+            {error.text}
+            <span className="mt-0.5 block font-mono text-[10.5px] text-bad/70">{error.code}</span>
+          </div>
+        )}
       </div>
 
       <div className="border-t border-line px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -259,12 +264,25 @@ function Chat({ uid }: { uid: string }) {
   );
 }
 
+/** Dots, then a word after a few seconds so a slow answer doesn't look frozen. */
 function Typing() {
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    const a = setTimeout(() => setWaited(1), 4_000);
+    const b = setTimeout(() => setWaited(2), 15_000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, []);
   return (
-    <span className="flex h-5 items-center gap-1" aria-label="Schoolmate is typing">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" style={{ animationDelay: `${i * 150}ms` }} />
-      ))}
+    <span className="flex h-5 items-center gap-2" aria-label="Schoolmate is typing">
+      <span className="flex items-center gap-1">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" style={{ animationDelay: `${i * 150}ms` }} />
+        ))}
+      </span>
+      {waited > 0 && <span className="text-xs text-faint">{waited === 1 ? "Thinking…" : "Still working on it…"}</span>}
     </span>
   );
 }
