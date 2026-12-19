@@ -1,0 +1,34 @@
+# Deploys Schoolmate and GhostCut to Firebase Hosting when the default branch changes ("put it live").
+# Needs the repo secret FIREBASE_SERVICE_ACCOUNT (a Google Cloud service account key, JSON).
+name: Deploy to Firebase Hosting
+on:
+  push:
+    branches: [claude/hopeful-lamport-4obbou]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: schoolmate-src/package-lock.json
+      - name: Build Schoolmate
+        working-directory: schoolmate-src
+        run: |
+          npm ci
+          npm run build
+      - name: Deploy
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@14 deploy --only hosting --project schoolmate-6aee4 --non-interactive
