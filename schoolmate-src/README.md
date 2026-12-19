@@ -131,3 +131,7 @@ npx tsx scripts/test-import.mts --save test/fixtures/new.pdf   # record a new fi
 ```
 
 The pdf.js worker is copied to `public/` by `scripts/copy-pdf-worker.mjs` before every `dev`/`build`, so its version always matches the library.
+
+## License
+
+© 2026 lghost067. **All rights reserved.** Not open source: no copying, reuse, hosting or redistribution without permission. See [LICENSE](../LICENSE).

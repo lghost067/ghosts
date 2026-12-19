@@ -164,3 +164,9 @@ ghosts/
 ├── schoolmate/                     ← Schoolmate built site (generated)
 └── .nojekyll                       ← keeps GitHub Pages from hiding Schoolmate's _next/ folder
 ```
+
+---
+
+## License
+
+© 2026 lghost067. **All rights reserved.** This isn't open source: you can look at the code on GitHub, but you can't copy, reuse, host or redistribute it (in whole or in part) without permission. See [LICENSE](LICENSE).
