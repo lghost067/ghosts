@@ -7,6 +7,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Schoolmate",
   description: "Semester planner, deadlines and the 80% attendance skip calculator.",
+  // Invite-only: keep it out of search engines.
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   applicationName: "Schoolmate",
   appleWebApp: { capable: true, title: "Schoolmate", statusBarStyle: "black-translucent" },
 };

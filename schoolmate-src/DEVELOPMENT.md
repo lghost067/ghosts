@@ -266,6 +266,12 @@ NEXT_PUBLIC_FIREBASE_EMULATOR=1 npm run dev
   `appCheck/initial-throttle`). A key made with **Create key** in Google Cloud → Security → reCAPTCHA (one key ID, no
   secret) fixed it. The classic "reCAPTCHA" section left in App Check → Apps is harmless (deprecated, unused). A failed
   question used to break the next ones (`invalid-content`: two user turns in a row): only complete pairs are sent now.
+- **Privacy extras:** "Sign out and remove my data from this device" also clears every other `schoolmate:` entry
+  (bot chats of every account, bot settings, the remembered approval, flags: `lib/deviceKeys.ts`, `npm run
+  test:device`); deleting an account clears its bot chat/count and the remembered approval. Every page has
+  `noindex, nofollow` (layout metadata) so search engines leave it out. The owner set GitHub to keep their email
+  private; 3 early commits still carry it (hidden once the repo goes private: planned with GitHub Pro via the
+  Student Developer Pack). LICENSE: all rights reserved, in the name "Ghost".
 - **Invite-only setup (owner, once):** Firebase console → Authentication → Users → copy their User UID → Firestore → start
   collection `admins` → document ID = that UID (field `role: "owner"`) → publish `firebase/firestore.rules`. The
   Schoolmate links were taken out of the READMEs on purpose; GitHub's repo sidebar "Deployments" can be hidden in

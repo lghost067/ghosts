@@ -12,8 +12,9 @@
 import { useSyncExternalStore } from "react";
 import type { User } from "firebase/auth";
 import type { DocumentReference, Firestore, Unsubscribe } from "firebase/firestore";
+import { forgetAccount, forgetDevice } from "./deviceKeys";
 import { cloudConfigured, firebaseConfig, USE_EMULATOR } from "./firebase-config";
-import { getData, normalize, onLocalChange, setData, wipeDevice } from "./store";
+import { getData, normalize, onLocalChange, setData, STORAGE_KEY, wipeDevice } from "./store";
 import { hideLoader, showLoader } from "./loader";
 import type { AppData } from "./types";
 import { uid as makeId } from "./utils";
@@ -504,6 +505,8 @@ export async function signOutAccount({ wipe }: { wipe: boolean }) {
   stopSync();
   await auth.signOut(authInstance);
   if (wipe) {
+    // Nothing of Schoolmate left on a shared computer: bot chats, sync and access memory, flags… (the data is reset).
+    forgetDevice(localStorage, [STORAGE_KEY]);
     wipeDevice();
     localStorage.removeItem(META_KEY);
   }
@@ -534,6 +537,7 @@ export async function deleteAccount() {
     await fs.deleteDoc(fs.doc(db, "access", u.uid)).catch(() => {});
     await auth.deleteUser(u);
     localStorage.removeItem(META_KEY);
+    forgetAccount(localStorage, u.uid);
   } catch (e) {
     // Put sync back if deleting failed (e.g. needs a fresh sign-in).
     if (authInstance.currentUser && syncAllowed) startSync(toUser(authInstance.currentUser));
