@@ -68,6 +68,14 @@ function getModel(): Promise<Model> {
   return modelPromise;
 }
 
+/** Load Firebase AI and App Check while the student is still typing, so the first answer starts sooner. */
+export function warmUpBot() {
+  if (fake() || !botConfigured()) return;
+  getModel().catch(() => {
+    /* the first message will report it */
+  });
+}
+
 /**
  * Ask the bot. Yields the answer in pieces as it streams in. `context` (the student's data, only when they turned
  * sharing on) goes with this message only; the chat history keeps just what they typed.

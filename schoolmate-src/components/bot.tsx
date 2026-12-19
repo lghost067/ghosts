@@ -4,7 +4,7 @@ import { ArrowUp, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/account";
-import { askBot, botConfigured, botErrorCode, botErrorText, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
+import { askBot, botConfigured, botErrorCode, botErrorText, warmUpBot, countMessage, DAILY_LIMIT, isFakeBot, loadChat, saveChat, setSharing, sharingOn, usedToday, type BotMessage } from "@/lib/bot";
 import { botContext } from "@/lib/botContext";
 import { getData, useData } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -122,6 +122,8 @@ function Chat({ uid }: { uid: string }) {
   const [share, setShare] = useState(sharingOn);
   const [used, setUsed] = useState(() => usedToday(uid));
   const scroller = useRef<HTMLDivElement>(null);
+  // Opening the chat (signed in) gets the AI ready before the first question.
+  useEffect(() => warmUpBot(), []);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const left = DAILY_LIMIT - used;
 
